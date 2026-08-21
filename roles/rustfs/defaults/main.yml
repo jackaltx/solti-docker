@@ -7,6 +7,9 @@ rustfs_image: "rustfs/rustfs:{{ rustfs_version }}"
 rustfs_api_host: "rustfs"
 rustfs_console_host: "rustfs-console"
 
+# Optional host port binding — empty disables host exposure (use Traefik instead)
+rustfs_host_port: ""
+
 # Credentials via shell env: export RUSTFS_ACCESS_KEY=... RUSTFS_SECRET_KEY=...
 rustfs_access_key: "{{ lookup('env', 'RUSTFS_ACCESS_KEY') }}"
 rustfs_secret_key: "{{ lookup('env', 'RUSTFS_SECRET_KEY') }}"

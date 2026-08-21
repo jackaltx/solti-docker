@@ -19,6 +19,10 @@ services:
     volumes:
       - /etc/localtime:/etc/localtime:ro
       - {{ service_properties.stack_dir }}:/data
+{% if rustfs_host_port != '' %}
+    ports:
+      - "{{ rustfs_host_port }}:9000"
+{% endif %}
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=backend_storage"
