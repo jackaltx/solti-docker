@@ -1,0 +1,100 @@
+---
+# Gitea migration from a backup zip produced by backup.yml.
+# Use when moving to a NEW host with a different domain/config.
+#
+# Differs from restore.yml:
+#   - Skips conf/      — target host keeps its own app.ini (different domain/paths)
+#   - Skips data/ssh/  — target host keeps its own SSH host keys
+#   - Runs `gitea migrate` after extraction to apply any schema differences
+#
+# The zip must already be on the TARGET host before running this task.
+# Copy it manually or via scp — no automatic transfer is done here.
+#
+# Usage:
+#   # Use newest zip in default backup dir:
+#   ./svc-manage.sh -i inventory/dockarr.yml gitea migrate
+#
+#   # Use a specific zip:
+#   ./svc-manage.sh -i inventory/dockarr.yml gitea migrate \
+#     -e gitea_migrate_file=/path/to/gitea-DATE.zip
+#
+# Variables:
+#   gitea_migrate_file  - full path to the backup zip on the target host
+#                         (default: newest gitea-*.zip in install_root/Backups/gitea)
+
+- name: Find available backups
+  ansible.builtin.find:
+    paths: "{{ gitea_backup_dir | default(install_root + '/Backups/gitea') }}"
+    patterns: "gitea-*.zip"
+  register: found_backups
+  when: gitea_migrate_file is not defined
+
+- name: Fail if no backups found
+  ansible.builtin.fail:
+    msg: "No gitea-*.zip files found in {{ gitea_backup_dir | default(install_root + '/Backups/gitea') }}"
+  when:
+    - gitea_migrate_file is not defined
+    - found_backups.files | length == 0
+
+- name: Set migration source path
+  ansible.builtin.set_fact:
+    _migrate_file: >-
+      {{ gitea_migrate_file | default(
+           (found_backups.files | sort(attribute='mtime') | last).path
+         ) }}
+
+- name: Confirm migration source
+  ansible.builtin.debug:
+    msg:
+      - "Migrating from: {{ _migrate_file }}"
+      - "Target stack:   {{ service_properties.stack_dir }}"
+
+- name: Stop gitea container
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker compose -f {{ service_properties.project_dir }}/compose.yaml stop gitea
+  changed_when: true
+
+# Extract repos and data — skip conf/ (wrong domain) and ssh/ (wrong host keys)
+- name: Extract backup into stack directory
+  become: "{{ docker_become }}"
+  ansible.builtin.shell: |
+    set -e
+    RESTORE_TMP=$(mktemp -d)
+    trap "rm -rf $RESTORE_TMP" EXIT
+    python3 -c "import zipfile; zipfile.ZipFile('{{ _migrate_file }}').extractall('$RESTORE_TMP')"
+    # Repos
+    mkdir -p "{{ service_properties.stack_dir }}/git/repositories"
+    cp -a "$RESTORE_TMP/repos/." "{{ service_properties.stack_dir }}/git/repositories/"
+    # Gitea data — skip conf/ (keep target app.ini) and ssh/ (keep target host keys)
+    find "$RESTORE_TMP/data" -mindepth 1 -maxdepth 1 ! -name conf ! -name ssh \
+      -exec cp -a {} "{{ service_properties.stack_dir }}/gitea/" \;
+  args:
+    executable: /bin/bash
+  changed_when: true
+
+- name: Start gitea container
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker compose -f {{ service_properties.project_dir }}/compose.yaml start gitea
+  changed_when: true
+
+- name: Wait for gitea to become ready
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker exec gitea wget -qO- http://localhost:3000/api/healthz
+  register: health_wait
+  retries: 12
+  delay: 5
+  until: health_wait.rc == 0
+  changed_when: false
+
+- name: Run db schema migration
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker exec -u git gitea gitea migrate
+  changed_when: true
+
+- name: Report migration result
+  ansible.builtin.debug:
+    msg: "Migration complete from {{ _migrate_file | basename }} — run verify to confirm"

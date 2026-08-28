@@ -1,0 +1,53 @@
+---
+# DEPRECATED — use the Homarr UI export instead (Management → Tools → Backup).
+# This tarball bypasses schema migration logic and is unsafe across versions.
+# See roles/homarr/README.md for the correct migration procedure.
+#
+# Homarr backup — tars the entire appdata directory while the container runs.
+# All state (DB, config, icons, backgrounds) lives in one flat directory.
+#
+# Usage:
+#   ./svc-manage.sh homarr backup
+#   ./svc-manage.sh -i inventory/truenas.yml homarr backup
+#
+# Variables:
+#   homarr_backup_dir         - destination on the host (default: {install_root}/Backups/homarr)
+#   homarr_backup_retain_days - days of backups to keep (default: 14)
+
+- name: Set backup facts
+  ansible.builtin.set_fact:
+    _backup_dir: "{{ homarr_backup_dir | default(install_root + '/Backups/homarr') }}"
+    _backup_file: "homarr-{{ now(fmt='%Y-%m-%d-%H%M') }}.tar.gz"
+
+- name: Ensure backup directory exists
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ _backup_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Tar homarr appdata
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: tar czf {{ _backup_dir }}/{{ _backup_file }} -C {{ service_properties.stack_dir }} .
+  changed_when: true
+
+- name: Prune backups older than {{ homarr_backup_retain_days | default(14) }} days
+  ansible.builtin.find:
+    paths: "{{ _backup_dir }}"
+    patterns: "homarr-*.tar.gz"
+    age: "{{ homarr_backup_retain_days | default(14) }}d"
+    age_stamp: mtime
+  register: old_backups
+
+- name: Remove old backups
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ old_backups.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+
+- name: Report backup result
+  ansible.builtin.debug:
+    msg: "Backup written to: {{ _backup_dir }}/{{ _backup_file }}"

@@ -1,0 +1,11 @@
+---
+# grafana runs as non-root uid 472 — the data directory must be owned
+# by that uid or the container cannot write to it.
+- name: Set grafana stack dir ownership to uid 472
+  become: true
+  ansible.builtin.file:
+    path: "{{ service_properties.stack_dir }}"
+    owner: "472"
+    group: "472"
+    mode: "0755"
+    recurse: true

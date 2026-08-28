@@ -1,0 +1,38 @@
+---
+- name: Validate state parameter
+  ansible.builtin.fail:
+    msg: "grafana_state must be one of: prepare, present, absent"
+  when: grafana_state not in ['prepare', 'present', 'absent']
+
+- name: Validate required secrets
+  ansible.builtin.fail:
+    msg: "GRAFANA_ADMIN_PASSWORD env var must be set before deploying grafana"
+  when:
+    - grafana_state == 'present'
+    - grafana_admin_password == ''
+
+- name: Prepare Grafana
+  when: grafana_state == 'prepare'
+  block:
+    - ansible.builtin.include_tasks:
+        file: "../_base/tasks/prepare.yml"
+
+- name: Deploy Grafana
+  when: grafana_state == 'present'
+  block:
+    - ansible.builtin.include_tasks:
+        file: prepare.yml
+    - ansible.builtin.include_tasks:
+        file: prerequisites.yml
+    - ansible.builtin.include_tasks:
+        file: "../_base/tasks/secrets.yml"
+    - ansible.builtin.include_tasks:
+        file: "../_base/tasks/compose_deploy.yml"
+
+- name: Remove Grafana
+  when: grafana_state == 'absent'
+  block:
+    - ansible.builtin.include_tasks:
+        file: "../_base/tasks/cleanup.yml"
+      vars:
+        service_state: absent

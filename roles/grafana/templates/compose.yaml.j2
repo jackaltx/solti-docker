@@ -1,0 +1,27 @@
+# Ansible managed — do not edit directly
+networks:
+  backend_storage:
+    external: true
+
+services:
+  grafana:
+    image: {{ grafana_image }}
+    container_name: grafana
+    restart: unless-stopped
+    networks:
+      - backend_storage
+    env_file:
+      - {{ service_properties.secrets_file }}
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - {{ service_properties.stack_dir }}/data:/var/lib/grafana
+      - {{ service_properties.stack_dir }}/logs:/var/log/grafana
+      - {{ service_properties.stack_dir }}/plugins:/var/lib/grafana/plugins
+      - {{ service_properties.stack_dir }}/provisioning:/etc/grafana/provisioning
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=backend_storage"
+      - "traefik.http.routers.grafana.rule=Host(`{{ grafana_host }}.{{ domain }}`)"
+      - "traefik.http.routers.grafana.entrypoints=websecure"
+      - "traefik.http.routers.grafana.tls.certresolver=letsencrypt"
+      - "traefik.http.services.grafana.loadbalancer.server.port={{ grafana_port }}"

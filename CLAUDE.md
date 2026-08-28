@@ -172,6 +172,36 @@ Traefik must deploy first — it creates the `backend_storage` and `backend_medi
 that all other services reference as `external: true`. Deploy traefik last when replacing an
 existing running instance.
 
+## Gitea: Admin Bootstrap Pattern
+
+The official `gitea/gitea` Docker image has **no env var mechanism for creating the initial
+admin user** — `GITEA__admin__DEFAULT_ADMIN_*` env vars do not exist and are silently ignored.
+Only the Bitnami image supports admin creation via env vars.
+
+**How it works in this role:**
+
+1. `compose.yaml.j2` sets `GITEA__security__INSTALL_LOCK=true` to skip the web installer
+2. `bootstrap_admin.yml` runs after compose up — checks if admin exists, creates via CLI if not
+3. Credentials come from shell env vars (same pattern as other secrets):
+
+```bash
+export GITEA_ADMIN_USER=jackaltx
+export GITEA_ADMIN_EMAIL=admin@jackaltx.com
+export GITEA_ADMIN_PASSWD='yourpassword'
+```
+
+4. `roles/gitea/defaults/main.yml` reads them via `lookup('env', ...)` with `default(..., true)`
+   (the `true` second arg replaces empty strings, not just undefined vars)
+
+**Passwords with `$`**: Safe in `env_file:` (no interpolation). Not safe in compose `environment:`
+block — Docker Compose treats `$` as variable interpolation. Always put credentials in `env_file`.
+
+**Backup/Restore vs Migrate:**
+- `backup.yml` — `gitea dump` → zip at `{install_root}/Backups/gitea/`. Chowns to `ansible_user`
+  after `docker cp` (needed on TrueNAS where docker runs as root).
+- `restore.yml` — same host, same config. Extracts zip back into stack dir. Skips nothing.
+- `migrate.yml` — different host/domain. NOT YET IMPLEMENTED. See file header for manual steps.
+
 ## Known Gotchas
 
 **rustfs uid 10001**: Runs as non-root uid 10001. `prerequisites.yml` must

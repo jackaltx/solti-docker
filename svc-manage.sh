@@ -56,6 +56,7 @@ SUPPORTED_SERVICES=(
     "traefik"
     "rustfs"
     "mongodb"
+    "grafana"
     "arr-stack"
     "vpn-torrent"
 )

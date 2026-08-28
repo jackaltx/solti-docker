@@ -1,6 +1,10 @@
 ---
 gitea_state: present
 
+gitea_admin_user: "{{ lookup('env', 'GITEA_ADMIN_USER') | default('admin', true) }}"
+gitea_admin_email: "{{ lookup('env', 'GITEA_ADMIN_EMAIL') | default('admin@localhost', true) }}"
+gitea_admin_password: "{{ lookup('env', 'GITEA_ADMIN_PASSWD') | default('changeme123', true) }}"
+
 gitea_version: "latest"
 gitea_freeze: false
 gitea_image: "gitea/gitea:{{ gitea_version }}"

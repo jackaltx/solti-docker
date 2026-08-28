@@ -15,10 +15,16 @@
     state: present
   register: compose_result
 
-- name: Smoke test — confirm containers are running
+- name: Wait for containers to stabilize
+  ansible.builtin.pause:
+    seconds: 10
+
+- name: Smoke test — confirm containers are running and not restart-looping
   become: "{{ docker_become }}"
   community.docker.docker_container_info:
     name: "{{ item }}"
   register: smoke
-  failed_when: smoke.container.State.Status != 'running'
+  failed_when: >
+    smoke.container.State.Status not in ['running'] or
+    smoke.container.RestartCount | int > 3
   loop: "{{ service_properties.container_names }}"

@@ -1,0 +1,25 @@
+---
+- name: Check grafana container info
+  become: "{{ docker_become }}"
+  community.docker.docker_container_info:
+    name: grafana
+  register: grafana_info
+
+- name: Assert grafana is running and stable
+  ansible.builtin.assert:
+    that:
+      - grafana_info.container.State.Status == 'running'
+      - grafana_info.container.RestartCount | int <= 3
+    fail_msg: "grafana is not healthy (status={{ grafana_info.container.State.Status }} restarts={{ grafana_info.container.RestartCount }})"
+
+- name: Check grafana health endpoint
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker exec grafana wget -qO- http://localhost:{{ grafana_port }}/api/health
+  register: grafana_health
+  changed_when: false
+  failed_when: "'database' not in grafana_health.stdout"
+
+- name: Report grafana status
+  ansible.builtin.debug:
+    msg: "grafana is healthy — {{ grafana_health.stdout | trim }}"

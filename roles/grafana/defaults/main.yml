@@ -1,0 +1,33 @@
+---
+grafana_state: present
+grafana_freeze: false
+
+grafana_version: "latest"
+grafana_image: "docker.io/grafana/grafana:{{ grafana_version }}"
+
+grafana_admin_user: "{{ lookup('env', 'GRAFANA_ADMIN_USER') | default('admin') }}"
+grafana_admin_password: "{{ lookup('env', 'GRAFANA_ADMIN_PASSWORD') }}"
+
+grafana_host: "grafana"
+grafana_port: 3000
+
+service_properties:
+  name: "grafana"
+  freeze: "{{ grafana_freeze }}"
+  project_dir: "{{ install_root }}/Projects/grafana"
+  stack_dir: "{{ install_root }}/Stacks/grafana"
+  secrets_file: "{{ install_root }}/Secrets/grafana.env"
+  container_names:
+    - "grafana"
+  compose_networks:
+    - "backend_storage"
+  dirs:
+    - {path: "data", mode: "0755"}
+    - {path: "logs", mode: "0755"}
+    - {path: "plugins", mode: "0755"}
+    - {path: "provisioning/dashboards", mode: "0755"}
+    - {path: "provisioning/datasources", mode: "0755"}
+  delete_data: "{{ lookup('env', 'DELETE_DATA') | default(false) | bool }}"
+  delete_images: "{{ lookup('env', 'DELETE_IMAGES') | default(false) | bool }}"
+  images:
+    - "{{ grafana_image }}"

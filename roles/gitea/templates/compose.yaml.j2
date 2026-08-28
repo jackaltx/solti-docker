@@ -21,6 +21,9 @@ services:
       - GITEA__server__SSH_DOMAIN={{ gitea_host }}.{{ domain }}
       - GITEA__server__ROOT_URL=https://{{ gitea_host }}.{{ domain }}
       - GITEA__server__SSH_PORT={{ gitea_ssh_port }}
+      - GITEA__security__INSTALL_LOCK=true
+    env_file:
+      - {{ service_properties.secrets_file }}
     volumes:
       - /etc/localtime:/etc/localtime:ro
       - {{ service_properties.stack_dir }}:/data

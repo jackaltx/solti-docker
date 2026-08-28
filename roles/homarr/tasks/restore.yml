@@ -1,0 +1,52 @@
+---
+# DEPRECATED — use the Homarr onboarding import flow instead.
+# This restore bypasses schema migration logic and is unsafe across versions.
+# See roles/homarr/README.md for the correct migration procedure.
+#
+# Homarr restore — extracts a backup tar into the appdata directory.
+# Stops the container, restores, restarts.
+#
+# Usage:
+#   ./svc-manage.sh homarr restore -e homarr_restore_file=/path/to/homarr-2026-08-27-1200.tar.gz
+#
+# WARNING: the HOMARR_SECRET_KEY must match the source host or encrypted
+# passwords in the database will not decrypt.
+
+- name: Require restore file path
+  ansible.builtin.fail:
+    msg: "homarr_restore_file must be set: -e homarr_restore_file=/path/to/backup.tar.gz"
+  when: homarr_restore_file is not defined or homarr_restore_file == ''
+
+- name: Verify restore file exists
+  ansible.builtin.stat:
+    path: "{{ homarr_restore_file }}"
+  register: restore_stat
+  failed_when: not restore_stat.stat.exists
+
+- name: Stop homarr container
+  become: "{{ docker_become }}"
+  community.docker.docker_compose_v2:
+    project_src: "{{ service_properties.project_dir }}"
+    state: stopped
+
+- name: Clear existing appdata
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ service_properties.stack_dir }}"
+    state: "{{ item }}"
+    mode: "0755"
+  loop:
+    - absent
+    - directory
+
+- name: Extract backup into appdata
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: tar xzf {{ homarr_restore_file }} -C {{ service_properties.stack_dir }}
+  changed_when: true
+
+- name: Start homarr container
+  become: "{{ docker_become }}"
+  community.docker.docker_compose_v2:
+    project_src: "{{ service_properties.project_dir }}"
+    state: present

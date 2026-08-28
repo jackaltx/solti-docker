@@ -19,6 +19,8 @@
         file: "../_base/tasks/secrets.yml"
     - ansible.builtin.include_tasks:
         file: "../_base/tasks/compose_deploy.yml"
+    - ansible.builtin.include_tasks:
+        file: bootstrap_admin.yml
 
 - name: Remove Gitea
   when: gitea_state == 'absent'

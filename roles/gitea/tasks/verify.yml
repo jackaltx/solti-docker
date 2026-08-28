@@ -23,6 +23,14 @@
     that: ssh_check.state is defined and ssh_check.state == 'started'
     fail_msg: "gitea SSH port {{ gitea_ssh_port }} is not listening on {{ gitea_bind_ip }}"
 
+- name: Check gitea health endpoint
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker exec gitea wget -qO- http://localhost:3000/api/healthz
+  register: gitea_health
+  changed_when: false
+  failed_when: "'pass' not in gitea_health.stdout"
+
 - name: Report gitea status
   ansible.builtin.debug:
-    msg: "gitea is running — web + SSH port {{ gitea_ssh_port }} confirmed"
+    msg: "gitea is healthy — web + SSH port {{ gitea_ssh_port }} confirmed"

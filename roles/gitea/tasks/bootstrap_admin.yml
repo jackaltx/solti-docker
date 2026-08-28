@@ -1,0 +1,44 @@
+---
+# Create the initial Gitea admin user after first deploy.
+# The official gitea/gitea image has no env var mechanism for this —
+# admin creation must go through the CLI after the container is running.
+#
+# Idempotent: checks if the user already exists before creating.
+# Reads credentials from the same env vars used by secrets.env.j2:
+#   GITEA_ADMIN_USER, GITEA_ADMIN_PASSWD, GITEA_ADMIN_EMAIL
+#
+# Skipped silently if gitea_admin_user is not set.
+
+- name: Wait for gitea to be ready
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker exec gitea gitea doctor check --run gitea-user
+  register: gitea_ready
+  retries: 12
+  delay: 5
+  until: gitea_ready.rc == 0
+  changed_when: false
+  failed_when: false
+
+- name: Check if admin user already exists
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker exec -u git gitea gitea admin user list --admin
+  register: admin_list
+  changed_when: false
+
+- name: Create admin user
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >-
+      docker exec -u git gitea gitea admin user create
+      --admin
+      --username "{{ gitea_admin_user }}"
+      --password "{{ gitea_admin_password }}"
+      --email "{{ gitea_admin_email }}"
+      --must-change-password=false
+  when:
+    - gitea_admin_user | length > 0
+    - gitea_admin_user not in admin_list.stdout
+  changed_when: true
+  no_log: true
