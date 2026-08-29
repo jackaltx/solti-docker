@@ -42,6 +42,7 @@ DELETE_DATA=true ./svc-manage.sh <service> remove
 |---------|-------|
 | dockhand | Docker Compose stack management UI (LinuxServer.io) |
 | redis   | redis + redis-commander + redis-insight |
+| hashivault | HashiCorp Vault — lifecycle: deploy → initialize → unseal → configure |
 
 ## Architecture: Three Key Patterns
 
@@ -204,11 +205,27 @@ block — Docker Compose treats `$` as variable interpolation. Always put creden
 
 ## Known Gotchas
 
-**rustfs uid 10001**: Runs as non-root uid 10001. `prerequisites.yml` must
-`become: true` to chown `Stacks/rustfs` before starting. Pattern to reuse
-for any image that runs as a non-root uid that doesn't match `ansible_user`.
+**Non-root uid containers**: When a container runs as a fixed non-root uid (e.g.,
+rustfs=10001, grafana=472, hashivault=100), add a task in `prerequisites.yml` — NOT `prepare.yml` —
+that chowns the stack dir with `become: true` and `recurse: true`. `prepare` only
+creates empty dirs; `prerequisites.yml` runs on every deploy, including after a
+migration drops existing data in. Pattern:
+
+```yaml
+- name: Set <service> stack dir ownership to uid <N>
+  become: true
+  ansible.builtin.file:
+    path: "{{ service_properties.stack_dir }}"
+    owner: "<N>"
+    group: "<N>"
+    mode: "0755"
+    recurse: true
+```
+
 Also: rustfs requires auth on ALL endpoints (including health checks) — 403
 is the healthy response. Verify accepts `http_code in [200, 403]`.
+
+**hashivault VAULT_ADDR in docker exec**: The vault CLI defaults to `https://127.0.0.1:8200`. With TLS disabled, every `docker exec` call must pass `-e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}` explicitly — the host session's VAULT_ADDR env var is not inherited by `docker exec`.
 
 **rustfs log dir**: `RUSTFS_OBS_LOG_DIRECTORY` defaults to `/logs` (inside
 container root, read-only for uid 10001). Redirected to `/data/logs` in

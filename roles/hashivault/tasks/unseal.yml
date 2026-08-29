@@ -1,0 +1,66 @@
+---
+- name: Check Vault status
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker exec -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }} hashivault vault status -format=json
+  register: vault_status
+  failed_when: false
+  changed_when: false
+
+- name: Parse vault status
+  ansible.builtin.set_fact:
+    vault_sealed: "{{ (vault_status.stdout | from_json).sealed | default(true) }}"
+    vault_initialized: "{{ (vault_status.stdout | from_json).initialized | default(false) }}"
+  when: vault_status.rc in [0, 2]
+
+- name: Display current Vault status
+  ansible.builtin.debug:
+    msg:
+      - "Initialized: {{ vault_initialized | default(false) }}"
+      - "Sealed: {{ vault_sealed | default(true) }}"
+
+- name: Unseal Vault
+  when: vault_sealed | default(true)
+  block:
+    - name: Check if keys file exists on controller
+      delegate_to: localhost
+      become: false
+      ansible.builtin.stat:
+        path: "{{ vault_keys_file }}"
+      register: keys_file_stat
+
+    - name: Fail if keys file missing
+      ansible.builtin.fail:
+        msg: "Vault keys file not found at {{ vault_keys_file }}"
+      when: not keys_file_stat.stat.exists
+
+    - name: Load unseal keys from controller
+      delegate_to: localhost
+      become: false
+      ansible.builtin.slurp:
+        src: "{{ vault_keys_file }}"
+      register: encoded_keys
+      no_log: "{{ vault_no_log }}"
+
+    - name: Parse unseal keys
+      ansible.builtin.set_fact:
+        vault_unseal_keys: "{{ (encoded_keys.content | b64decode | from_json).unseal_keys_b64 }}"
+      no_log: "{{ vault_no_log }}"
+
+    - name: Apply unseal keys
+      become: "{{ docker_become }}"
+      ansible.builtin.command:
+        cmd: "docker exec -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }} hashivault vault operator unseal {{ item }}"
+      loop: "{{ vault_unseal_keys[:vault_key_threshold | default(3)] }}"
+      no_log: "{{ vault_no_log }}"
+
+    - name: Verify unsealed status
+      become: "{{ docker_become }}"
+      ansible.builtin.command:
+        cmd: docker exec -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }} hashivault vault status -format=json
+      register: final_status
+      changed_when: false
+
+    - name: Show final status
+      ansible.builtin.debug:
+        msg: "Vault is now unsealed: {{ not ((final_status.stdout | from_json).sealed) }}"

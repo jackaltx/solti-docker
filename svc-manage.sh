@@ -57,6 +57,7 @@ SUPPORTED_SERVICES=(
     "rustfs"
     "mongodb"
     "grafana"
+    "hashivault"
     "arr-stack"
     "vpn-torrent"
 )

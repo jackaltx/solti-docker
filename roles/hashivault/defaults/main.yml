@@ -1,0 +1,65 @@
+---
+hashivault_state: present
+
+hashivault_version: "latest"
+hashivault_image: "hashicorp/vault:{{ hashivault_version }}"
+
+hashivault_host: "vault1"
+hashivault_api_port: 8200
+hashivault_cluster_port: 8201
+
+# Vault config
+vault_enable_ui: true
+vault_enable_tls: false
+vault_storage_type: "file"
+vault_enable_audit: true
+# mlock requires kernel privileges not available in containers — disable for Docker deployments
+vault_disable_mlock: true
+
+# Set false to see censored output during debugging
+vault_no_log: true
+
+# Init / unseal
+vault_key_shares: 5
+vault_key_threshold: 3
+vault_keys_output_dir: "{{ lookup('env', 'HOME') }}/.secrets/vault-secrets"
+vault_keys_file: "{{ vault_keys_output_dir }}/{{ inventory_hostname }}-vault-keys.json"
+vault_unseal_now: true
+vault_keys_backup: true
+
+# Auth
+vault_enable_userpass: true
+vault_enable_approle: true
+vault_admin_username: "admin"
+vault_admin_password: "{{ lookup('env', 'VAULT_ADMIN_PASSWORD') | default('') }}"
+
+# Policies
+vault_policies:
+  - name: "admin"
+    rules: |
+      path "*" {
+        capabilities = ["create", "read", "update", "delete", "list", "sudo"]
+      }
+  - name: "readonly"
+    rules: |
+      path "kv/*" {
+        capabilities = ["read", "list"]
+      }
+
+service_properties:
+  name: "hashivault"
+  project_dir: "{{ install_root }}/Projects/hashivault"
+  stack_dir: "{{ install_root }}/Stacks/hashivault"
+  secrets_file: "{{ install_root }}/Secrets/hashivault.env"
+  container_names:
+    - "hashivault"
+  compose_networks:
+    - "backend_storage"
+  dirs:
+    - {path: "config", mode: "0755"}
+    - {path: "data", mode: "0755"}
+    - {path: "logs", mode: "0755"}
+  delete_data: "{{ lookup('env', 'DELETE_DATA') | default(false) | bool }}"
+  delete_images: "{{ lookup('env', 'DELETE_IMAGES') | default(false) | bool }}"
+  images:
+    - "{{ hashivault_image }}"

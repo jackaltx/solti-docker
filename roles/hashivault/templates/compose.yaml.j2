@@ -1,0 +1,27 @@
+# Ansible managed — do not edit directly
+networks:
+  backend_storage:
+    external: true
+
+services:
+  hashivault:
+    image: {{ hashivault_image }}
+    container_name: hashivault
+    restart: unless-stopped
+    cap_add:
+      - IPC_LOCK
+    networks:
+      - backend_storage
+    command: server
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - {{ service_properties.stack_dir }}/config:/vault/config
+      - {{ service_properties.stack_dir }}/data:/vault/data
+      - {{ service_properties.stack_dir }}/logs:/vault/logs
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=backend_storage"
+      - "traefik.http.routers.hashivault.rule=Host(`{{ hashivault_host }}.{{ domain }}`)"
+      - "traefik.http.routers.hashivault.entrypoints=websecure"
+      - "traefik.http.routers.hashivault.tls.certresolver=letsencrypt"
+      - "traefik.http.services.hashivault.loadbalancer.server.port={{ hashivault_api_port }}"
