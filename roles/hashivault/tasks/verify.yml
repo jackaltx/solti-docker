@@ -38,3 +38,84 @@
       - "Version: {{ seal_status.json.version | default('unknown') }}"
       - "Initialized: {{ seal_status.json.initialized | default('unknown') }}, Sealed: {{ seal_status.json.sealed | default('unknown') }}"
       - "Health HTTP: {{ health_status.status | default('unreachable') }}"
+
+# --- KV v2 round-trip verification ---
+
+- name: Check if keys file exists on controller
+  delegate_to: localhost
+  become: false
+  ansible.builtin.stat:
+    path: "{{ vault_keys_file }}"
+  register: verify_keys_stat
+
+- name: Skip KV round-trip — keys file not found
+  ansible.builtin.debug:
+    msg: "Skipping KV round-trip: {{ vault_keys_file }} not found (Vault may not be initialized yet)"
+  when: not verify_keys_stat.stat.exists
+
+- name: Run KV round-trip verification
+  when: verify_keys_stat.stat.exists
+  block:
+    - name: Load root token from controller
+      delegate_to: localhost
+      become: false
+      ansible.builtin.slurp:
+        src: "{{ vault_keys_file }}"
+      register: verify_keys_encoded
+
+    - name: Extract root token
+      ansible.builtin.set_fact:
+        vault_token: "{{ (verify_keys_encoded.content | b64decode | from_json).root_token }}"
+      no_log: "{{ vault_no_log }}"
+
+    - name: Write verify fixture to Vault KV
+      become: "{{ docker_become }}"
+      ansible.builtin.command:
+        cmd: >
+          docker exec
+          -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
+          -e VAULT_TOKEN={{ vault_token }}
+          hashivault
+          vault kv put kv/hosts/ansible-verify/ansible-verify
+          test_key=vault-verify-ok
+          round_trip=confirmed
+      register: verify_write
+      changed_when: true
+      no_log: "{{ vault_no_log }}"
+
+    - name: Read verify fixture back from Vault KV
+      become: "{{ docker_become }}"
+      ansible.builtin.command:
+        cmd: >
+          docker exec
+          -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
+          -e VAULT_TOKEN={{ vault_token }}
+          hashivault
+          vault kv get -format=json kv/hosts/ansible-verify/ansible-verify
+      register: verify_read
+      changed_when: false
+      no_log: "{{ vault_no_log }}"
+
+    - name: Assert round-trip values match
+      ansible.builtin.assert:
+        that:
+          - (verify_read.stdout | from_json).data.data.test_key == "vault-verify-ok"
+          - (verify_read.stdout | from_json).data.data.round_trip == "confirmed"
+        fail_msg: "Vault KV round-trip FAILED — read-back values do not match written values"
+        success_msg: "Vault KV round-trip PASS"
+
+    - name: Delete verify fixture from Vault KV
+      become: "{{ docker_become }}"
+      ansible.builtin.command:
+        cmd: >
+          docker exec
+          -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
+          -e VAULT_TOKEN={{ vault_token }}
+          hashivault
+          vault kv metadata delete kv/hosts/ansible-verify/ansible-verify
+      changed_when: true
+      no_log: "{{ vault_no_log }}"
+
+    - name: KV round-trip verification passed
+      ansible.builtin.debug:
+        msg: "Vault KV v2 round-trip: PASS — fixture written, read back confirmed, deleted"

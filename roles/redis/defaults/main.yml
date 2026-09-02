@@ -17,6 +17,10 @@ redis_host: "redis"
 redis_ui_host: "redis-ui"
 redis_insight_host: "redis-insight"
 
+# Host port binding — empty means no host exposure (Docker-network-only).
+# Set to "127.0.0.1:6379" to expose locally for non-Docker services.
+redis_host_port: ""
+
 # Password — empty means no auth (dev default).
 # Set via: export REDIS_PASSWORD=... before running manage-svc.sh
 redis_password: "{{ lookup('env', 'REDIS_PASSWORD') | default('') }}"

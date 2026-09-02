@@ -1,0 +1,79 @@
+---
+- name: Check if keys file exists on controller
+  delegate_to: localhost
+  become: false
+  ansible.builtin.stat:
+    path: "{{ vault_keys_file }}"
+  register: import_keys_stat
+
+- name: Fail if keys file missing
+  ansible.builtin.fail:
+    msg: "Vault keys file not found at {{ vault_keys_file }}. Run initialize and unseal first."
+  when: not import_keys_stat.stat.exists
+
+- name: Fail if no secrets file specified
+  ansible.builtin.fail:
+    msg: "No secrets file specified. Set LAB_SECRETS env var or pass -e vault_import_file=<path>"
+  when: vault_import_file == ""
+
+- name: Check if secrets file exists on controller
+  delegate_to: localhost
+  become: false
+  ansible.builtin.stat:
+    path: "{{ vault_import_file }}"
+  register: import_secrets_stat
+
+- name: Fail if secrets file not found
+  ansible.builtin.fail:
+    msg: "Secrets file not found: {{ vault_import_file }}"
+  when: not import_secrets_stat.stat.exists
+
+- name: Load root token from controller
+  delegate_to: localhost
+  become: false
+  ansible.builtin.slurp:
+    src: "{{ vault_keys_file }}"
+  register: import_keys_encoded
+
+- name: Extract root token
+  ansible.builtin.set_fact:
+    vault_token: "{{ (import_keys_encoded.content | b64decode | from_json).root_token }}"
+  no_log: "{{ vault_no_log }}"
+
+- name: Load secrets file from controller
+  delegate_to: localhost
+  become: false
+  ansible.builtin.slurp:
+    src: "{{ vault_import_file }}"
+  register: import_secrets_raw
+
+- name: Parse secrets YAML
+  ansible.builtin.set_fact:
+    vault_secrets: "{{ import_secrets_raw.content | b64decode | from_yaml }}"
+  no_log: "{{ vault_no_log }}"
+
+- name: Import secrets block
+  block:
+    - name: Template import script to host
+      ansible.builtin.template:
+        src: vault-import.sh.j2
+        dest: /tmp/vault-import.sh
+        mode: "0700"
+      no_log: "{{ vault_no_log }}"
+
+    - name: Run Vault import
+      become: "{{ docker_become }}"
+      ansible.builtin.command:
+        cmd: /tmp/vault-import.sh
+      register: import_result
+      changed_when: "'WRITE' in import_result.stdout or 'OVERWRITE' in import_result.stdout"
+
+    - name: Show import results
+      ansible.builtin.debug:
+        msg: "{{ import_result.stdout_lines }}"
+
+  always:
+    - name: Remove import script from host
+      ansible.builtin.file:
+        path: /tmp/vault-import.sh
+        state: absent

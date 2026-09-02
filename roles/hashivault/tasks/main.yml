@@ -1,8 +1,8 @@
 ---
 - name: Validate state parameter
   ansible.builtin.fail:
-    msg: "hashivault_state must be one of: prepare, present, absent"
-  when: hashivault_state not in ['prepare', 'present', 'absent']
+    msg: "hashivault_state must be one of: prepare, present, absent, verify, import"
+  when: hashivault_state not in ['prepare', 'present', 'absent', 'verify', 'import']
 
 - name: Prepare HashiVault
   when: hashivault_state == 'prepare'
@@ -29,3 +29,15 @@
         file: "../_base/tasks/cleanup.yml"
       vars:
         service_state: absent
+
+- name: Verify HashiVault
+  when: hashivault_state == 'verify'
+  block:
+    - ansible.builtin.include_tasks:
+        file: verify.yml
+
+- name: Import secrets to HashiVault
+  when: hashivault_state == 'import'
+  block:
+    - ansible.builtin.include_tasks:
+        file: import.yml

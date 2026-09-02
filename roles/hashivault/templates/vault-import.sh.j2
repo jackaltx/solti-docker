@@ -1,0 +1,46 @@
+#!/bin/bash
+# Ansible-generated Vault import script — do not edit
+# Source: {{ vault_import_file }}
+# Generated: {{ lookup('pipe', 'date -u +%Y-%m-%dT%H:%M:%SZ') }}
+set -eo pipefail
+
+{% if docker_become | bool %}
+DOCKER="sudo docker"
+{% else %}
+DOCKER="docker"
+{% endif %}
+VEXEC="$DOCKER exec -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }} -e VAULT_TOKEN={{ vault_token }} hashivault"
+OVERWRITE={{ 'true' if (vault_overwrite | default(false) | bool) else 'false' }}
+ERRORS=0
+WRITTEN=0
+
+{% for host_item in vault_secrets | dict2items %}
+{% for svc_item in host_item.value | dict2items %}
+# {{ host_item.key }}/{{ svc_item.key }}
+if $VEXEC vault kv get "kv/hosts/{{ host_item.key }}/{{ svc_item.key }}" >/dev/null 2>&1; then
+  if [ "$OVERWRITE" = "true" ]; then
+    $VEXEC vault kv put "kv/hosts/{{ host_item.key }}/{{ svc_item.key }}" \
+{% for key, value in svc_item.value.items() %}
+      {{ key }}={{ value | string | quote }} \
+{% endfor %}
+      >/dev/null
+    echo "OVERWRITE kv/hosts/{{ host_item.key }}/{{ svc_item.key }}"
+    WRITTEN=$((WRITTEN+1))
+  else
+    echo "CONFLICT  kv/hosts/{{ host_item.key }}/{{ svc_item.key }}: already exists (pass -e vault_overwrite=true to overwrite)"
+    ERRORS=$((ERRORS+1))
+  fi
+else
+  $VEXEC vault kv put "kv/hosts/{{ host_item.key }}/{{ svc_item.key }}" \
+{% for key, value in svc_item.value.items() %}
+    {{ key }}={{ value | string | quote }} \
+{% endfor %}
+    >/dev/null
+  echo "WRITE     kv/hosts/{{ host_item.key }}/{{ svc_item.key }}"
+  WRITTEN=$((WRITTEN+1))
+fi
+
+{% endfor %}
+{% endfor %}
+echo "Summary: ${WRITTEN} written, ${ERRORS} conflicts"
+[ "$ERRORS" -eq 0 ] || exit 1

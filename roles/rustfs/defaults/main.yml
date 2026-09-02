@@ -7,12 +7,14 @@ rustfs_image: "rustfs/rustfs:{{ rustfs_version }}"
 rustfs_api_host: "rustfs"
 rustfs_console_host: "rustfs-console"
 
-# Optional host port binding — empty disables host exposure (use Traefik instead)
-rustfs_host_port: ""
+# Host port binding — set rustfs_host_address to enable; leave empty for Traefik-only access
+# Example: rustfs_host_address: "192.168.x.x", rustfs_host_port: "9000"
+rustfs_host_address: "127.0.0.1"
+rustfs_host_port: "9000"
 
-# Credentials via shell env: export RUSTFS_ACCESS_KEY=... RUSTFS_SECRET_KEY=...
-rustfs_access_key: "{{ lookup('env', 'RUSTFS_ACCESS_KEY') }}"
-rustfs_secret_key: "{{ lookup('env', 'RUSTFS_SECRET_KEY') }}"
+# Credentials set in group_vars/rustfs_svc.yml via HashiVault lookup
+rustfs_access_key: ""
+rustfs_secret_key: ""
 
 service_properties:
   name: "rustfs"

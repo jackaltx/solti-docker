@@ -194,8 +194,19 @@ export GITEA_ADMIN_PASSWD='yourpassword'
 4. `roles/gitea/defaults/main.yml` reads them via `lookup('env', ...)` with `default(..., true)`
    (the `true` second arg replaces empty strings, not just undefined vars)
 
-**Passwords with `$`**: Safe in `env_file:` (no interpolation). Not safe in compose `environment:`
-block — Docker Compose treats `$` as variable interpolation. Always put credentials in `env_file`.
+**Passwords with `$` or `&`**: Two separate problems in `compose.yaml`:
+- `$` is interpolated by Docker Compose in `command:` and `environment:` — escape as `$$` using `{{ password | replace('$', '$$') }}`
+- `&` in string-form `command:` is a shell background operator and truncates the value silently
+
+Fix for `command:`: always use **list form** (exec form, no shell) when the value contains a password:
+```yaml
+command:
+  - redis-server
+  - --requirepass
+  - "{{ redis_password | replace('$', '$$') }}"
+```
+`environment:` blocks only need `$$` escaping — they don't go through a shell.
+Values in `env_file:` are NOT interpolated — no escaping needed there.
 
 **Backup/Restore vs Migrate:**
 - `backup.yml` — `gitea dump` → zip at `{install_root}/Backups/gitea/`. Chowns to `ansible_user`

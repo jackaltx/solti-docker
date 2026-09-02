@@ -1,3 +1,5 @@
 ---
-rustfs_access_key: "{{ lookup('env', 'RUSTFS_ACCESS_KEY') }}"
-rustfs_secret_key: "{{ lookup('env', 'RUSTFS_SECRET_KEY') }}"
+# Credentials from HashiVault — requires VAULT_ADDR and VAULT_TOKEN env vars
+# Path: kv/hosts/<inventory_hostname>/rustfs → access_key, secret_key
+rustfs_access_key: "{{ lookup('community.hashi_vault.hashi_vault', 'kv/data/hosts/' + inventory_hostname + '/rustfs', auth_method='token', token=lookup('env', 'VAULT_TOKEN'), url=lookup('env', 'VAULT_ADDR')).access_key }}"
+rustfs_secret_key: "{{ lookup('community.hashi_vault.hashi_vault', 'kv/data/hosts/' + inventory_hostname + '/rustfs', auth_method='token', token=lookup('env', 'VAULT_TOKEN'), url=lookup('env', 'VAULT_ADDR')).secret_key }}"

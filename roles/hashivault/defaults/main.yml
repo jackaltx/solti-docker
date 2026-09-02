@@ -4,7 +4,7 @@ hashivault_state: present
 hashivault_version: "latest"
 hashivault_image: "hashicorp/vault:{{ hashivault_version }}"
 
-hashivault_host: "vault1"
+hashivault_host: "vault"
 hashivault_api_port: 8200
 hashivault_cluster_port: 8201
 
@@ -19,6 +19,10 @@ vault_disable_mlock: true
 # Set false to see censored output during debugging
 vault_no_log: true
 
+# Import state
+vault_import_file: "{{ lookup('env', 'LAB_SECRETS') }}"
+vault_overwrite: "{{ lookup('env', 'VAULT_OVERWRITE') | default(false) | bool }}"
+
 # Init / unseal
 vault_key_shares: 5
 vault_key_threshold: 3
@@ -30,7 +34,7 @@ vault_keys_backup: true
 # Auth
 vault_enable_userpass: true
 vault_enable_approle: true
-vault_admin_username: "admin"
+vault_admin_username: "admin" #should this be harcoded ?
 vault_admin_password: "{{ lookup('env', 'VAULT_ADMIN_PASSWORD') | default('') }}"
 
 # Policies
@@ -56,9 +60,9 @@ service_properties:
   compose_networks:
     - "backend_storage"
   dirs:
-    - {path: "config", mode: "0755"}
-    - {path: "data", mode: "0755"}
-    - {path: "logs", mode: "0755"}
+    - { path: "config", mode: "0755" }
+    - { path: "data", mode: "0755" }
+    - { path: "logs", mode: "0755" }
   delete_data: "{{ lookup('env', 'DELETE_DATA') | default(false) | bool }}"
   delete_images: "{{ lookup('env', 'DELETE_IMAGES') | default(false) | bool }}"
   images:

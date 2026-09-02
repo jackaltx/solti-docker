@@ -11,10 +11,19 @@ services:
     restart: unless-stopped
     networks:
       - backend_storage
-    command: >-
-      redis-server{% if redis_password != '' %} --requirepass {{ redis_password }}{% endif %}
+{% if redis_password != '' %}
+    command:
+      - redis-server
+      - --requirepass
+      - "{{ redis_password | replace('$', '$$') }}"
+{% else %}
+    command: redis-server
+{% endif %}
 
-
+{% if redis_host_port != '' %}
+    ports:
+      - "{{ redis_host_port }}:6379"
+{% endif %}
     env_file:
       - {{ service_properties.secrets_file }}
     volumes:
@@ -40,7 +49,7 @@ services:
     environment:
       - REDIS_HOST=redis
 {% if redis_password != '' %}
-      - REDIS_PASSWORD={{ redis_password }}
+      - REDIS_PASSWORD={{ redis_password | replace('$', '$$') }}
 {% endif %}
     labels:
       - "traefik.enable=true"

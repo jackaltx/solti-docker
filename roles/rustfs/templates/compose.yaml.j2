@@ -19,9 +19,9 @@ services:
     volumes:
       - /etc/localtime:/etc/localtime:ro
       - {{ service_properties.stack_dir }}:/data
-{% if rustfs_host_port != '' %}
+{% if rustfs_host_address != '' %}
     ports:
-      - "{{ rustfs_host_port }}:9000"
+      - "{{ rustfs_host_address }}:{{ rustfs_host_port }}:9000"
 {% endif %}
     labels:
       - "traefik.enable=true"
