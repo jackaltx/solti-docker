@@ -1,0 +1,81 @@
+---
+# RustFS full backup — stop, tar the entire Stacks/rustfs/ directory, start.
+# Captures object data + embedded IAM metadata (users, bucket policies, access config)
+# in one self-contained archive. Intended for migration between hosts and
+# experiment restoration — untar into Stacks/rustfs/ on the target, then
+# run prepare + deploy and rustfs picks up exactly where it left off.
+#
+# For selective bucket data pulls, use the snapshot task instead.
+#
+# Usage:
+#   ./svc-manage.sh -i inventory/dockarr.yml rustfs backup
+#
+# Variables:
+#   rustfs_backup_dir          - destination on the host (default: {install_root}/Backups/rustfs)
+#   rustfs_backup_retain_days  - days of backups to keep (default: 30)
+
+- name: Set backup facts
+  ansible.builtin.set_fact:
+    _backup_dir: "{{ rustfs_backup_dir | default(install_root + '/Backups/rustfs') }}"
+    _backup_file: "rustfs-{{ now(fmt='%Y-%m-%d-%H%M') }}.tar.gz"
+    _stack_dir: "{{ service_properties.stack_dir }}"
+
+- name: Ensure backup directory exists
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ _backup_dir }}"
+    state: directory
+    mode: "0700"
+    owner: "{{ install_root_owner }}"
+
+- name: Stop rustfs container for consistent snapshot
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker stop rustfs
+  changed_when: true
+
+- name: Archive rustfs stack directory
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >-
+      tar czf {{ _backup_dir }}/{{ _backup_file }}
+      -C {{ _stack_dir | dirname }}
+      {{ _stack_dir | basename }}
+  changed_when: true
+
+- name: Start rustfs container
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker start rustfs
+  changed_when: true
+
+- name: Set archive file permissions
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ _backup_dir }}/{{ _backup_file }}"
+    owner: "{{ install_root_owner }}"
+    mode: "0600"
+
+- name: Find old archives to prune
+  ansible.builtin.find:
+    paths: "{{ _backup_dir }}"
+    patterns: "rustfs-*.tar.gz"
+    age: "{{ rustfs_backup_retain_days | default(30) }}d"
+    age_stamp: mtime
+  register: _old_backups
+
+- name: Remove old archives
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ _old_backups.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+
+- name: Report backup result
+  ansible.builtin.debug:
+    msg:
+      - "RustFS archive: {{ _backup_dir }}/{{ _backup_file }}"
+      - "Pruned {{ _old_backups.files | length }} archive(s) older than {{ rustfs_backup_retain_days | default(30) }} days"
+      - "Restore: docker stop rustfs && tar xzf {{ _backup_file }} -C {{ _stack_dir | dirname }} && docker start rustfs"
+      - "After restore on a new host: run prepare + deploy to apply current compose/secrets"

@@ -291,8 +291,22 @@ also add `group_add: ["{{ docker_gid }}"]` so the process can read `/var/run/doc
 that can be months old. If the volume is seeded from the image layer rather than a live
 download, `UPDATER_PERIOD=4h` won't help — the updater runs after VPN connects, but VPN
 can't connect because the server list is stale (chicken-and-egg). Symptom: `EHOSTUNREACH`
-on startup, servers.json shows 500+ days old in logs. Fix: `rm Stacks/arr-stack/gluetun/servers.json`
+on startup, servers.json shows 500+ days old in logs. Fix: `rm Stacks/<stack>/gluetun/servers/`
 and restart — gluetun will fetch a fresh list. TODO: seed servers.json at deploy time via the role.
+
+**gluetun PIA port forward token**: `piaportforward.json` in the gluetun stack dir caches the
+PIA port forwarding token. If it's stale or from a different session, gluetun gets `401 bad signature`
+on startup and port forwarding fails. Fix: `rm Stacks/<stack>/gluetun/piaportforward.json` and
+restart — gluetun will negotiate a fresh token. Unlike `servers/`, this file is safe to delete
+anytime since PIA issues a new 2-month token on each connection.
+
+**mongodb stale data dir / credential change**: `MONGO_INITDB_ROOT_USERNAME/PASSWORD` only fire
+on first startup when the data dir is empty. If MongoDB was previously deployed with different
+credentials, the data dir (Stacks/mongodb/data/) holds the old auth and MONGO_INITDB is silently
+skipped — new credentials appear in secrets.env but the running instance rejects them. Fix before
+redeploying with new credentials: `DELETE_DATA=true ./svc-manage.sh mongodb remove` to wipe the
+data dir, then redeploy. The `mongorestore` pattern handles credential migration cleanly — dump
+archives contain no auth users, so restoring into a freshly-initialized instance with new creds works.
 
 **stale root-owned data**: If a container was ever started without `user:` and created files
 in its bind-mount path, those files will be owned by root. Switching to a non-root `user:`

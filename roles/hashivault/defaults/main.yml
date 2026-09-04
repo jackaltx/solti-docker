@@ -86,6 +86,7 @@ service_properties:
     - "hashivault"
   compose_networks:
     - "backend_storage"
+    - "backend_media"
   dirs:
     - { path: "config", mode: "0755" }
     - { path: "data", mode: "0755" }

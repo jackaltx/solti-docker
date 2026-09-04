@@ -1,0 +1,101 @@
+---
+# arr-stack backup — compose down, tar full Stacks/arr-stack/, compose up.
+# Fetches archive to controller for cross-host restore.
+#
+# TrueNAS arr-stack includes more services than the role defines (bazarr,
+# lidarr, readarr, recyclarr, etc.) — all their configs are captured here.
+# Extra config dirs are harmless on a dockarr restore; compose only starts
+# the services defined in the role template.
+#
+# Usage:
+#   ./svc-manage.sh -i inventory/hosts/truenas.yml arr-stack backup
+#
+# Variables:
+#   arr_backup_dir        - archive destination on host  (default: {install_root}/Backups/arr-stack)
+#   arr_backup_local_dir  - controller-side archive dir  (default: ~/.solti-docker/backups/arr-stack)
+#   arr_backup_retain_days - days to keep archives on host (default: 30)
+
+- name: Set backup facts
+  ansible.builtin.set_fact:
+    _backup_dir: "{{ arr_backup_dir | default(install_root + '/Backups/arr-stack') }}"
+    _backup_file: "arr-stack-{{ inventory_hostname }}-{{ now(fmt='%Y-%m-%d-%H%M') }}.tar.gz"
+    _local_dir: "{{ arr_backup_local_dir | default('~/.solti-docker/backups/arr-stack') }}"
+    _stack_dir: "{{ service_properties.stack_dir }}"
+    _project_dir: "{{ service_properties.project_dir }}"
+
+- name: Ensure backup directory exists on host
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ _backup_dir }}"
+    state: directory
+    mode: "0700"
+    owner: "{{ install_root_owner }}"
+
+- name: Stop all arr-stack services for consistent snapshot
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker compose -f {{ _project_dir }}/compose.yaml down
+  changed_when: true
+  failed_when: false
+
+- name: Archive arr-stack directory
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >-
+      tar czf {{ _backup_dir }}/{{ _backup_file }}
+      -C {{ _stack_dir | dirname }}
+      {{ _stack_dir | basename }}
+  changed_when: true
+
+- name: Start arr-stack services
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker compose -f {{ _project_dir }}/compose.yaml up -d
+  changed_when: true
+
+- name: Set archive permissions
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ _backup_dir }}/{{ _backup_file }}"
+    owner: "{{ install_root_owner }}"
+    mode: "0600"
+
+- name: Ensure local backup directory exists on controller
+  ansible.builtin.file:
+    path: "{{ _local_dir }}"
+    state: directory
+    mode: "0700"
+  delegate_to: localhost
+  become: false
+
+- name: Fetch archive to controller
+  ansible.builtin.fetch:
+    src: "{{ _backup_dir }}/{{ _backup_file }}"
+    dest: "{{ _local_dir }}/{{ _backup_file }}"
+    flat: true
+
+- name: Find old archives to prune on host
+  become: "{{ docker_become }}"
+  ansible.builtin.find:
+    paths: "{{ _backup_dir }}"
+    patterns: "arr-stack-*.tar.gz"
+    age: "{{ arr_backup_retain_days | default(30) }}d"
+    age_stamp: mtime
+  register: _old_backups
+
+- name: Remove old archives from host
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ _old_backups.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+
+- name: Report backup result
+  ansible.builtin.debug:
+    msg:
+      - "Archive on host: {{ _backup_dir }}/{{ _backup_file }}"
+      - "Archive on controller: {{ _local_dir }}/{{ _backup_file }}"
+      - "Restore: ./svc-manage.sh -i inventory/hosts/dockarr.yml arr-stack restore"
+      - "Note: extra service configs (bazarr, lidarr, etc.) are preserved in archive but not started on dockarr"

@@ -1,7 +1,10 @@
 ---
 traefik_acme_email: "admin@example.com"
 traefik_log_level: "WARN"
-traefik_linode_token: "{{ lookup('env', 'LINODE_TOKEN') }}"
-# Raw bcrypt hash (single $) — template escapes to $$ for compose label parsing
+# Credentials from HashiVault — requires VAULT_ADDR and VAULT_TOKEN env vars
+# Path: kv/hosts/<inventory_hostname>/traefik → linode_token
+traefik_linode_token: "{{ lookup('community.hashi_vault.hashi_vault', 'kv/data/hosts/' + inventory_hostname + '/traefik', auth_method='token', token=lookup('env', 'VAULT_TOKEN'), url=lookup('env', 'VAULT_ADDR')).linode_token }}"
+# htpasswd hash for dashboard basic-auth browser prompt
 # Generate: echo $(htpasswd -nb user password) | sed -e s/\\$/\\$\\$/g  (then remove the extra $)
+# Single $ here — template doubles it for compose label parsing
 traefik_dashboard_auth: "{{ lookup('env', 'TRAEFIK_DASHBOARD_AUTH') }}"

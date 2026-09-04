@@ -14,7 +14,7 @@ services:
     hostname: gluetun
     restart: unless-stopped
     networks:
-      - backend_media
+      - {{ vpn_torrent_docker_network }}
     cap_add:
       - NET_ADMIN
     devices:

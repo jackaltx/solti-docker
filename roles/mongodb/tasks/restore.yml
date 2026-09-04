@@ -1,0 +1,118 @@
+---
+# MongoDB restore from a mongodump archive produced by backup.yml.
+# Copies archive from controller to destination host, runs mongorestore inside container.
+# Uses --drop to replace existing collections; skips system databases (admin, config, local).
+#
+# Auth note: mongodump archives do NOT include users — credentials stay as deployed.
+# Restores second_brain and any other app databases cleanly into the destination's auth.
+#
+# Usage:
+#   ./svc-manage.sh -i inventory/hosts/dockarr.yml mongodb restore
+#   ./svc-manage.sh -i inventory/hosts/dockarr.yml mongodb restore \
+#       -e mongodb_restore_file=~/.solti-docker/backups/mongodb/mongodb-bot-test-2026-09-04-1234.archive.gz
+#
+# Variables:
+#   mongodb_backup_local_dir  - controller-side backup dir (default: ~/.solti-docker/backups/mongodb)
+#   mongodb_restore_file      - explicit controller-side archive path (default: latest in local dir)
+
+- name: Set restore facts
+  ansible.builtin.set_fact:
+    _local_dir: "{{ mongodb_backup_local_dir | default('~/.solti-docker/backups/mongodb') }}"
+    _staging_dir: "{{ install_root }}/Backups/mongodb"
+
+- name: Find available backups on controller
+  ansible.builtin.find:
+    paths: "{{ _local_dir }}"
+    patterns: "mongodb-*.archive.gz"
+  delegate_to: localhost
+  become: false
+  register: _found_backups
+  when: mongodb_restore_file is not defined
+
+- name: Fail if no backups found
+  ansible.builtin.fail:
+    msg: "No mongodb-*.archive.gz found in {{ _local_dir }} — run backup first or pass mongodb_restore_file"
+  when:
+    - mongodb_restore_file is not defined
+    - _found_backups.files | length == 0
+
+- name: Set restore source path
+  ansible.builtin.set_fact:
+    _restore_file: >-
+      {{ mongodb_restore_file | default(
+           (_found_backups.files | sort(attribute='mtime') | last).path
+         ) }}
+
+- name: Confirm restore source
+  ansible.builtin.debug:
+    msg: "Restoring from: {{ _restore_file }}"
+
+- name: Ensure staging directory exists on destination
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ _staging_dir }}"
+    state: directory
+    mode: "0700"
+    owner: "{{ install_root_owner }}"
+
+- name: Copy archive to destination host
+  become: "{{ docker_become }}"
+  ansible.builtin.copy:
+    src: "{{ _restore_file }}"
+    dest: "{{ _staging_dir }}/{{ _restore_file | basename }}"
+    owner: "{{ install_root_owner }}"
+    mode: "0600"
+
+- name: Copy archive into mongodb container
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker cp {{ _staging_dir }}/{{ _restore_file | basename }} mongodb:/tmp/{{ _restore_file | basename }}
+  changed_when: true
+
+- name: Run mongorestore inside container
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >-
+      docker exec mongodb
+      mongorestore
+      --username {{ mongodb_root_user }}
+      --password {{ mongodb_root_password }}
+      --authenticationDatabase admin
+      --archive=/tmp/{{ _restore_file | basename }}
+      --gzip
+      --drop
+      --excludeCollection=system.users
+      --excludeCollection=system.roles
+  changed_when: true
+  no_log: "{{ mongodb_no_log }}"
+
+- name: Remove archive from container tmp
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker exec mongodb rm /tmp/{{ _restore_file | basename }}
+  changed_when: true
+  failed_when: false
+
+- name: Verify second_brain database restored
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >-
+      docker exec mongodb
+      mongosh
+      --username {{ mongodb_root_user }}
+      --password {{ mongodb_root_password }}
+      --authenticationDatabase admin
+      second_brain
+      --eval "printjson({ideas: db.ideas.countDocuments(), collections: db.getCollectionNames()})"
+      --quiet
+  register: _verify
+  changed_when: false
+  no_log: "{{ mongodb_no_log }}"
+  failed_when: false
+
+- name: Report restore result
+  ansible.builtin.debug:
+    msg:
+      - "Restored from: {{ _restore_file }}"
+      - "second_brain check: {{ _verify.stdout | default('(not found — may be expected if source had no second_brain)') }}"
+      - "Run verify: ./svc-manage.sh -i inventory/hosts/dockarr.yml mongodb verify"

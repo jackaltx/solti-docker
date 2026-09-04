@@ -4,8 +4,16 @@ rustfs_state: present
 rustfs_version: "latest"
 rustfs_freeze: false
 rustfs_image: "rustfs/rustfs:{{ rustfs_version }}"
+
+# This is the API entrance on a address/port below
 rustfs_api_host: "rustfs"
+
+# This is the console ui
 rustfs_console_host: "rustfs-console"
+
+# Running in docker means it can be isolated into a docker private network space
+# SMELL relies on traefix role creating this network.
+rustfs_docker_network: "backend_storage"
 
 # Host port binding — set rustfs_host_address to enable; leave empty for Traefik-only access
 # Example: rustfs_host_address: "192.168.x.x", rustfs_host_port: "9000"
@@ -16,6 +24,7 @@ rustfs_host_port: "9000"
 rustfs_access_key: ""
 rustfs_secret_key: ""
 
+# This uses the common code _base to create the environment.
 service_properties:
   name: "rustfs"
   freeze: "{{ rustfs_freeze }}"

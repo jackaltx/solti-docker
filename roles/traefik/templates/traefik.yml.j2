@@ -13,6 +13,11 @@ entryPoints:
           permanent: true
   websecure:
     address: ":443"
+  ping:
+    address: ":8082"
+
+ping:
+  entryPoint: "ping"
 
 certificatesResolvers:
   letsencrypt:

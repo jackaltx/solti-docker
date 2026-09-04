@@ -1,0 +1,97 @@
+---
+# HashiVault raft snapshot backup.
+# Uses `vault operator raft snapshot save` — the only safe Vault backup method.
+# The snapshot captures the full KV store, policies, tokens, and auth config.
+# Restoring it replaces the entire Vault state (unseal keys still required after restore).
+#
+# Requires the admin token to be present (run rotate_admin_token first if needed).
+#
+# Usage:
+#   ./svc-manage.sh -i inventory/dockarr.yml hashivault backup
+#
+# Variables:
+#   hashivault_backup_dir         - destination on the host (default: {install_root}/Backups/hashivault)
+#   hashivault_backup_retain_days - days of snapshots to keep (default: 30)
+
+- name: Set backup facts
+  ansible.builtin.set_fact:
+    _backup_dir: "{{ hashivault_backup_dir | default(install_root + '/Backups/hashivault') }}"
+    _snap_file: "vault-snapshot-{{ now(fmt='%Y-%m-%d-%H%M') }}.snap"
+
+- name: Ensure backup directory exists
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ _backup_dir }}"
+    state: directory
+    mode: "0700"
+    owner: "{{ install_root_owner }}"
+
+- name: Load admin token from controller
+  ansible.builtin.slurp:
+    src: "{{ (vault_policies | selectattr('name', 'equalto', 'admin') | first).token_file }}"
+  register: _admin_token_raw
+  delegate_to: localhost
+  no_log: "{{ vault_no_log }}"
+
+- name: Extract admin token value
+  ansible.builtin.set_fact:
+    _admin_token: >-
+      {{ (_admin_token_raw.content | b64decode).splitlines()
+         | select('match', '^TOKEN=')
+         | first | regex_replace('^TOKEN=', '') }}
+  no_log: "{{ vault_no_log }}"
+
+- name: Take raft snapshot inside container
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >-
+      docker exec
+      -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
+      -e VAULT_TOKEN={{ _admin_token }}
+      hashivault
+      vault operator raft snapshot save /tmp/{{ _snap_file }}
+  changed_when: true
+  no_log: "{{ vault_no_log }}"
+
+- name: Copy snapshot from container to backup directory
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker cp hashivault:/tmp/{{ _snap_file }} {{ _backup_dir }}/{{ _snap_file }}
+  changed_when: true
+
+- name: Set snapshot file permissions
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ _backup_dir }}/{{ _snap_file }}"
+    owner: "{{ install_root_owner }}"
+    mode: "0600"
+
+- name: Remove snapshot from container tmp
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker exec hashivault rm /tmp/{{ _snap_file }}
+  changed_when: true
+  failed_when: false
+
+- name: Find old snapshots to prune
+  ansible.builtin.find:
+    paths: "{{ _backup_dir }}"
+    patterns: "vault-snapshot-*.snap"
+    age: "{{ hashivault_backup_retain_days | default(30) }}d"
+    age_stamp: mtime
+  register: _old_backups
+
+- name: Remove old snapshots
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ _old_backups.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+
+- name: Report backup result
+  ansible.builtin.debug:
+    msg:
+      - "Vault snapshot: {{ _backup_dir }}/{{ _snap_file }}"
+      - "Pruned {{ _old_backups.files | length }} snapshot(s) older than {{ hashivault_backup_retain_days | default(30) }} days"
+      - "Restore with: vault operator raft snapshot restore {{ _snap_file }}"

@@ -23,18 +23,19 @@
     fail_msg: "Docker network '{{ item.item.name }}' is missing"
   loop: "{{ net_info.results }}"
 
-- name: Check traefik dashboard is reachable
-  ansible.builtin.uri:
-    url: "http://{{ traefik_bind_ip }}:{{ traefik_http_port }}/api/version"
-    status_code: 200
-  register: traefik_api
+- name: Check traefik ping endpoint
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker exec traefik wget -q -O- http://127.0.0.1:8082/ping
+  register: traefik_ping
+  changed_when: false
   failed_when: false
 
-- name: Assert traefik API responded
+- name: Assert traefik ping responded
   ansible.builtin.assert:
-    that: traefik_api.status == 200
-    fail_msg: "traefik API not reachable at http://{{ traefik_bind_ip }}:{{ traefik_http_port }}/api/version"
+    that: traefik_ping.rc == 0 and 'OK' in traefik_ping.stdout
+    fail_msg: "traefik ping failed — container running but not healthy"
 
 - name: Report traefik status
   ansible.builtin.debug:
-    msg: "traefik is running — version: {{ (traefik_api.json.Version | default('unknown')) }}"
+    msg: "traefik is healthy — dashboard: https://{{ traefik_host }}.{{ domain }}/dashboard/"

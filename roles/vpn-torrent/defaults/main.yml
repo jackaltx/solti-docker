@@ -7,6 +7,9 @@ vpn_torrent_freeze: false
 vpn_torrent_gluetun_image: "qmcgaw/gluetun:{{ vpn_torrent_gluetun_version }}"
 vpn_torrent_qbittorrent_image: "lscr.io/linuxserver/qbittorrent:{{ vpn_torrent_qbittorrent_version }}"
 
+# must be setup in traefik!
+vpn_torrent_docker_network: "backend_media"
+
 # VPN credentials — export OPENVPN_USER=... OPENVPN_PASSWORD=... before running
 vpn_torrent_vpn_user: "{{ lookup('env', 'OPENVPN_USER') }}"
 vpn_torrent_vpn_password: "{{ lookup('env', 'OPENVPN_PASSWORD') }}"
@@ -45,8 +48,8 @@ service_properties:
   compose_networks:
     - "backend_media"
   dirs:
-    - {path: "gluetun", mode: "0755"}
-    - {path: "qbittorrent", mode: "0755"}
+    - { path: "gluetun", mode: "0755" }
+    - { path: "qbittorrent", mode: "0755" }
   delete_data: "{{ lookup('env', 'DELETE_DATA') | default(false) | bool }}"
   delete_images: "{{ lookup('env', 'DELETE_IMAGES') | default(false) | bool }}"
   images:

@@ -1,0 +1,75 @@
+---
+# RustFS selective bucket snapshot using mc mirror.
+# Pulls object data from one bucket (or all buckets) to a local directory
+# without stopping the service. Suitable for per-bot data migration,
+# selective restore, or cross-host data sync.
+#
+# Requires: rustfs is running and accessible on rustfs_host_address:rustfs_host_port.
+# Uses a one-shot minio/mc container — no mc install on the host needed.
+#
+# Usage:
+#   # Snapshot all buckets
+#   ./svc-manage.sh -i inventory/dockarr.yml rustfs snapshot
+#
+#   # Snapshot a specific bucket
+#   ./svc-manage.sh -i inventory/dockarr.yml rustfs snapshot -e rustfs_snapshot_bucket=card-captures
+#
+# Variables:
+#   rustfs_snapshot_bucket  - bucket name to mirror, or "" for all buckets (default: "")
+#   rustfs_snapshot_dir     - destination on the host (default: {install_root}/Snapshots/rustfs/TIMESTAMP)
+#   rustfs_access_key       - S3 access key (set in group_vars via Vault or env)
+#   rustfs_secret_key       - S3 secret key (set in group_vars via Vault or env)
+
+- name: Set snapshot facts
+  ansible.builtin.set_fact:
+    _snapshot_ts: "{{ now(fmt='%Y-%m-%d-%H%M') }}"
+    _mc_image: "minio/mc:latest"
+    _rustfs_url: "http://{{ rustfs_host_address }}:{{ rustfs_host_port }}"
+
+- name: Set snapshot directory
+  ansible.builtin.set_fact:
+    _snapshot_dir: "{{ rustfs_snapshot_dir | default(install_root + '/Snapshots/rustfs/' + _snapshot_ts) }}"
+
+- name: Ensure snapshot directory exists
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ _snapshot_dir }}"
+    state: directory
+    mode: "0750"
+    owner: "{{ install_root_owner }}"
+
+- name: Set mirror source path
+  ansible.builtin.set_fact:
+    _mirror_src: >-
+      {{
+        'store/' + rustfs_snapshot_bucket
+        if rustfs_snapshot_bucket | default('') != ''
+        else 'store'
+      }}
+
+- name: Run mc mirror (all buckets or specific bucket)
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >-
+      docker run --rm
+      -v {{ _snapshot_dir }}:/snapshot
+      {{ _mc_image }}
+      sh -c "
+        mc alias set store {{ _rustfs_url }} {{ rustfs_access_key }} {{ rustfs_secret_key }} --quiet &&
+        mc mirror --preserve {{ _mirror_src }} /snapshot/
+      "
+  changed_when: true
+  no_log: "{{ rustfs_no_log | default(true) }}"
+
+- name: Report snapshot result
+  ansible.builtin.debug:
+    msg:
+      - "RustFS snapshot: {{ _snapshot_dir }}"
+      - "Source: {{ _mirror_src }} on {{ _rustfs_url }}"
+      - >-
+        {{
+          'Bucket: ' + rustfs_snapshot_bucket
+          if rustfs_snapshot_bucket | default('') != ''
+          else 'All buckets'
+        }}
+      - "Restore: mc mirror /snapshot/ store/{{ rustfs_snapshot_bucket | default('') }}"

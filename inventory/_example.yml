@@ -1,23 +1,43 @@
 ---
 # _example.yml — template for adding a new host
 #
-# USAGE:
+# INVENTORY PATTERN
+# -----------------
+# inventory/hosts/ is gitignored — your real host files live there, not here.
+# This file is a public template only. Never put real IPs or credentials here.
+#
+# For a single host:
 #   cp inventory/_example.yml inventory/hosts/myhostname.yml
-#   Edit the copy — fill in real values, uncomment the services this host runs.
-#   inventory/hosts/ is gitignored so your file stays private.
+#   # edit it, then:
+#   ./svc-manage.sh -i inventory/hosts/myhostname.yml redis deploy
 #
-# HOW IT WORKS:
-#   svc-manage.sh -i inventory/hosts/myhostname.yml redis deploy
-#   Ansible finds group_vars/ via the symlink at inventory/hosts/group_vars.
-#   Only services listed under "Service groups" below will be targeted.
+# For a site with multiple hosts (recommended):
+#   Create a private git repo (e.g. mylab_docker_hosts) containing your
+#   host yml files, then check it out into inventory/hosts/:
 #
-# DNS / DOMAIN:
-#   Service hostnames below are SUBDOMAIN PREFIXES only, e.g. "redis".
-#   The full DNS name is built as: {{ hostname }}.{{ domain }}
-#   domain is set in group_vars/all.yml via the LAB_TLD environment variable:
-#     export LAB_TLD='yourdomain.com'   # add to ~/.secrets/LabProvision
-#   Result: redis.yourdomain.com, traefik.yourdomain.com, etc.
-#   You must have DNS CNAMEs or A records pointing these names at this host.
+#     cd solti-docker/inventory
+#     git clone git@gitea.yoursite.com:you/mylab_docker_hosts.git hosts
+#
+#   inventory/hosts/ stays gitignored in this repo so the private repo
+#   sits cleanly inside without conflict. The group_vars symlink at
+#   inventory/hosts/group_vars -> ../group_vars ensures Ansible finds
+#   the collection's group_vars regardless of which inventory file you load.
+#
+# CREDENTIALS
+# -----------
+# Host files contain NO secrets — only hostnames, IPs, and service group
+# membership. All credentials are pulled from HashiVault at deploy time via
+# group_vars/<service>_svc.yml lookups. Requires VAULT_TOKEN and VAULT_ADDR
+# in your shell (source ~/.secrets/LabProvision before running svc-manage.sh).
+#
+# DNS / DOMAIN
+# ------------
+# Service hostnames below are subdomain prefixes only (e.g. "redis").
+# Full DNS name: {{ hostname }}.{{ domain }}
+# domain comes from group_vars/all.yml via LAB_TLD env var:
+#   export LAB_TLD='yourdomain.com'   # in ~/.secrets/LabProvision
+# Result: redis.yourdomain.com, vault.yourdomain.com, etc.
+# You must have DNS CNAMEs or A records pointing these at the host.
 
 all:
   children:

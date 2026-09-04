@@ -1,0 +1,112 @@
+---
+# FreshRSS restore from a backup produced by backup.yml.
+# Copies archive from controller to destination host, extracts into Stacks/.
+# Handles uid shift: TrueNAS (568) → dockarr (service_puid, default 1000).
+#
+# Usage:
+#   ./svc-manage.sh -i inventory/hosts/dockarr.yml freshrss restore
+#   ./svc-manage.sh -i inventory/hosts/dockarr.yml freshrss restore \
+#       -e freshrss_restore_file=~/.solti-docker/backups/freshrss/freshrss-truenas-2026-09-04-1234.tar.gz
+#
+# Variables:
+#   freshrss_backup_local_dir  - controller-side backup dir (default: ~/.solti-docker/backups/freshrss)
+#   freshrss_restore_file      - explicit controller-side archive path (default: latest in local dir)
+
+- name: Set restore facts
+  ansible.builtin.set_fact:
+    _local_dir: "{{ freshrss_backup_local_dir | default('~/.solti-docker/backups/freshrss') }}"
+    _stack_dir: "{{ service_properties.stack_dir }}"
+
+- name: Find available backups on controller
+  ansible.builtin.find:
+    paths: "{{ _local_dir }}"
+    patterns: "freshrss-*.tar.gz"
+  delegate_to: localhost
+  become: false
+  register: _found_backups
+  when: freshrss_restore_file is not defined
+
+- name: Fail if no backups found
+  ansible.builtin.fail:
+    msg: "No freshrss-*.tar.gz found in {{ _local_dir }} — run backup first or pass freshrss_restore_file"
+  when:
+    - freshrss_restore_file is not defined
+    - _found_backups.files | length == 0
+
+- name: Set restore source path
+  ansible.builtin.set_fact:
+    _restore_file: >-
+      {{ freshrss_restore_file | default(
+           (_found_backups.files | sort(attribute='mtime') | last).path
+         ) }}
+
+- name: Confirm restore source
+  ansible.builtin.debug:
+    msg: "Restoring from: {{ _restore_file }}"
+
+- name: Ensure backup directory exists on destination
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ install_root }}/Backups/freshrss"
+    state: directory
+    mode: "0700"
+    owner: "{{ install_root_owner }}"
+
+- name: Copy archive to destination host
+  become: "{{ docker_become }}"
+  ansible.builtin.copy:
+    src: "{{ _restore_file }}"
+    dest: "{{ install_root }}/Backups/freshrss/{{ _restore_file | basename }}"
+    owner: "{{ install_root_owner }}"
+    mode: "0600"
+
+- name: Stop freshrss if running
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker stop freshrss
+  changed_when: true
+  failed_when: false
+
+- name: Remove existing stack directory contents
+  become: true
+  ansible.builtin.file:
+    path: "{{ _stack_dir }}"
+    state: absent
+
+- name: Recreate stack directory
+  become: true
+  ansible.builtin.file:
+    path: "{{ _stack_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Extract archive into Stacks/
+  become: true
+  ansible.builtin.command:
+    cmd: >-
+      tar xzf {{ install_root }}/Backups/freshrss/{{ _restore_file | basename }}
+      -C {{ _stack_dir | dirname }}
+  changed_when: true
+
+- name: Fix ownership to service_puid:service_pgid
+  become: true
+  ansible.builtin.file:
+    path: "{{ _stack_dir }}"
+    owner: "{{ service_puid }}"
+    group: "{{ service_pgid }}"
+    recurse: true
+
+- name: Start freshrss container
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker start freshrss
+  changed_when: true
+  failed_when: false
+
+- name: Report restore result
+  ansible.builtin.debug:
+    msg:
+      - "Restored from: {{ _restore_file }}"
+      - "Stack dir: {{ _stack_dir }}"
+      - "Ownership set to {{ service_puid }}:{{ service_pgid }}"
+      - "Run verify to confirm: ./svc-manage.sh -i inventory/hosts/dockarr.yml freshrss verify"

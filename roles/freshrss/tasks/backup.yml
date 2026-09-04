@@ -1,0 +1,97 @@
+---
+# FreshRSS backup — stop container, tar Stacks/freshrss/, restart.
+# Fetches archive to controller for cross-host restore.
+#
+# Captures: extensions, plugins, user configs, feed data (www/data/users/).
+# Skips nothing — full stack dir.
+#
+# Usage:
+#   ./svc-manage.sh -i inventory/hosts/truenas.yml freshrss backup
+#   ./svc-manage.sh -i inventory/hosts/dockarr.yml freshrss backup
+#
+# Variables:
+#   freshrss_backup_dir        - archive destination on host  (default: {install_root}/Backups/freshrss)
+#   freshrss_backup_local_dir  - controller-side archive dir  (default: ~/.solti-docker/backups/freshrss)
+#   freshrss_backup_retain_days - days to keep archives on host (default: 30)
+
+- name: Set backup facts
+  ansible.builtin.set_fact:
+    _backup_dir: "{{ freshrss_backup_dir | default(install_root + '/Backups/freshrss') }}"
+    _backup_file: "freshrss-{{ inventory_hostname }}-{{ now(fmt='%Y-%m-%d-%H%M') }}.tar.gz"
+    _local_dir: "{{ freshrss_backup_local_dir | default('~/.solti-docker/backups/freshrss') }}"
+    _stack_dir: "{{ service_properties.stack_dir }}"
+
+- name: Ensure backup directory exists on host
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ _backup_dir }}"
+    state: directory
+    mode: "0700"
+    owner: "{{ install_root_owner }}"
+
+- name: Stop freshrss container for consistent snapshot
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker stop freshrss
+  changed_when: true
+
+- name: Archive freshrss stack directory
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >-
+      tar czf {{ _backup_dir }}/{{ _backup_file }}
+      -C {{ _stack_dir | dirname }}
+      {{ _stack_dir | basename }}
+  changed_when: true
+
+- name: Start freshrss container
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker start freshrss
+  changed_when: true
+
+- name: Set archive permissions
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ _backup_dir }}/{{ _backup_file }}"
+    owner: "{{ install_root_owner }}"
+    mode: "0600"
+
+- name: Ensure local backup directory exists on controller
+  ansible.builtin.file:
+    path: "{{ _local_dir }}"
+    state: directory
+    mode: "0700"
+  delegate_to: localhost
+  become: false
+
+- name: Fetch archive to controller
+  ansible.builtin.fetch:
+    src: "{{ _backup_dir }}/{{ _backup_file }}"
+    dest: "{{ _local_dir }}/{{ _backup_file }}"
+    flat: true
+
+- name: Find old archives to prune on host
+  become: "{{ docker_become }}"
+  ansible.builtin.find:
+    paths: "{{ _backup_dir }}"
+    patterns: "freshrss-*.tar.gz"
+    age: "{{ freshrss_backup_retain_days | default(30) }}d"
+    age_stamp: mtime
+  register: _old_backups
+
+- name: Remove old archives from host
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ _old_backups.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+
+- name: Report backup result
+  ansible.builtin.debug:
+    msg:
+      - "Archive on host: {{ _backup_dir }}/{{ _backup_file }}"
+      - "Archive on controller: {{ _local_dir }}/{{ _backup_file }}"
+      - "Restore: ./svc-manage.sh -i inventory/hosts/dockarr.yml freshrss restore"
