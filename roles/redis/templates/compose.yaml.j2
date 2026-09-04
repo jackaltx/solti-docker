@@ -20,9 +20,9 @@ services:
     command: redis-server
 {% endif %}
 
-{% if redis_host_port != '' %}
+{% if redis_host_address != '' %}
     ports:
-      - "{{ redis_host_port }}:6379"
+      - "{{ redis_host_address }}:{{ redis_host_port }}:6379"
 {% endif %}
     env_file:
       - {{ service_properties.secrets_file }}

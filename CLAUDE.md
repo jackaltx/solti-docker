@@ -109,6 +109,25 @@ env_file:
 `present` includes an inline smoke test (container running check).  
 Full functional verification is a separate step via `svc-exec.sh verify`.
 
+## README Standard
+
+**Rule:** Every role must have a `README.md`. When working on a role, check if the README is present and current — update it before closing the session. README files are the primary "where did I leave off" artifact for humans and AI alike.
+
+**Required sections:**
+
+1. **What it is** — one-line purpose, image used
+2. **Lifecycle** — exact `svc-manage.sh` commands for deploy, remove, verify, and any operational tasks (rotate, backup, etc.)
+3. **Variables** — table of key vars: name, default, source (env var / group_vars / HashiVault path), purpose
+4. **Credentials** — how secrets flow in: env var name → `group_vars` var → HashiVault KV path (once wired)
+5. **Gotchas** — uid/gid quirks, password character escaping, health check behavior, non-obvious defaults
+
+**Minimum README structure:** `# <service>` → one-line purpose + image → `## Lifecycle`
+(svc-manage.sh prepare/deploy/verify/remove commands) → `## Key Variables` (table: name / default /
+source / purpose; source = env var name or HashiVault KV path) → `## Credentials` (export block +
+HashiVault path once wired) → `## Gotchas` (uid quirks, password escaping, health check behavior).
+
+Reference: `roles/hashivault/README.md` is the current high-water mark for detail level.
+
 ## Adding a New Service
 
 1. `cp -r roles/redis roles/<new_service>`
@@ -122,12 +141,14 @@ Full functional verification is a separate step via `svc-exec.sh verify`.
 
 ## Two Hosts
 
-**dockarr** (`192.168.x.x`) — Debian Linux VM  
+**dockarr** (`192.168.x.x`) — Debian Linux VM
+
 - `ansible_user: svcuser`
 - `install_root: ~/Docker` (same as docker user — no become needed)
 - `docker_become: false`
 
-**truenas** (`192.168.x.x`) — TrueNAS SCALE  
+**truenas** (`192.168.x.x`) — TrueNAS SCALE
+
 - `ansible_user: svcadmin`
 - `install_root: /mnt/zpool/Docker`
 - `install_root_owner: "568"` (apps user)

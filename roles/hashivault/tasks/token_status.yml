@@ -1,0 +1,57 @@
+---
+# Read-only token status — each token looks itself up. No root token needed.
+# Loops over all vault_policies that have token_file defined.
+
+- name: Check token file exists
+  delegate_to: localhost
+  become: false
+  ansible.builtin.stat:
+    path: "{{ item.token_file }}"
+  register: token_file_stats
+  loop: "{{ vault_policies | selectattr('token_file', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Read token values
+  ansible.builtin.set_fact:
+    _token_values: >-
+      {{ _token_values | default({}) | combine({
+        item.item.name: lookup('file', item.item.token_file) | regex_search('TOKEN=(.+)', '\1') | first
+      }) }}
+  loop: "{{ token_file_stats.results | selectattr('stat.exists') | list }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  no_log: "{{ vault_no_log }}"
+
+- name: Lookup token status from Vault
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >
+      docker exec
+      -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
+      -e VAULT_TOKEN={{ _token_values[item.item.name] }}
+      hashivault
+      vault token lookup -format=json
+  register: token_lookups
+  loop: "{{ token_file_stats.results | selectattr('stat.exists') | list }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  failed_when: false
+  no_log: "{{ vault_no_log }}"
+
+- name: Report token status
+  ansible.builtin.debug:
+    msg: >-
+      {{ item.item.item.name | upper }} TOKEN:
+      {% set lookup = token_lookups.results | selectattr('item.item.name', 'equalto', item.item.item.name) | first %}
+      {% if not item.stat.exists %}
+      FILE MISSING ({{ item.item.token_file }}) — run rotate_{{ item.item.item.name }}_token
+      {% elif lookup.rc != 0 %}
+      INVALID or EXPIRED
+      {% else %}
+      {% set info = lookup.stdout | from_json %}
+      VALID | display={{ info.data.display_name }} | policies={{ info.data.policies | join(',') }} | ttl={{ (info.data.ttl | int / 3600) | round(1) }}h remaining | expires={{ info.data.expire_time | default('no expiry') }}
+      {% endif %}
+  loop: "{{ token_file_stats.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"

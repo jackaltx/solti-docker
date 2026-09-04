@@ -21,6 +21,8 @@
   when: arcane_state == 'present'
   block:
     - ansible.builtin.include_tasks:
+        file: prerequisites.yml
+    - ansible.builtin.include_tasks:
         file: prepare.yml
     - ansible.builtin.include_tasks:
         file: "../_base/tasks/secrets.yml"

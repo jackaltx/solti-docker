@@ -1,0 +1,5 @@
+---
+- ansible.builtin.include_tasks:
+    file: rotate_token.yml
+  vars:
+    rotate_policy_name: "readonly"

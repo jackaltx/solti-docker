@@ -1,0 +1,106 @@
+---
+# Rotate a scoped Vault token. Caller passes: rotate_policy_name
+# Policy config (token_ttl, token_file, token_display_name) is resolved from vault_policies.
+
+- name: Resolve policy config from vault_policies
+  ansible.builtin.set_fact:
+    _policy: "{{ vault_policies | selectattr('name', 'equalto', rotate_policy_name) | first }}"
+
+- name: Fail if policy has no token_file
+  ansible.builtin.fail:
+    msg: "Policy '{{ rotate_policy_name }}' has no token_file defined — add token_file and token_ttl to vault_policies"
+  when: _policy.token_file is not defined
+
+- name: Check vault keys file exists
+  delegate_to: localhost
+  become: false
+  ansible.builtin.stat:
+    path: "{{ vault_keys_file }}"
+  register: keys_file_stat
+
+- name: Fail if vault keys file missing
+  ansible.builtin.fail:
+    msg: "Vault keys file not found at {{ vault_keys_file }}. Run initialize first."
+  when: not keys_file_stat.stat.exists
+
+- name: Load root token
+  delegate_to: localhost
+  become: false
+  ansible.builtin.slurp:
+    src: "{{ vault_keys_file }}"
+  register: encoded_keys
+  no_log: "{{ vault_no_log }}"
+
+- name: Extract root token
+  ansible.builtin.set_fact:
+    vault_token: "{{ (encoded_keys['content'] | b64decode | from_json).root_token }}"
+  no_log: "{{ vault_no_log }}"
+
+- name: Check if token file exists
+  delegate_to: localhost
+  become: false
+  ansible.builtin.stat:
+    path: "{{ _policy.token_file }}"
+  register: token_file_stat
+
+- name: Read existing token accessor
+  ansible.builtin.set_fact:
+    old_accessor: "{{ lookup('file', _policy.token_file) | regex_search('ACCESSOR=(.+)', '\\1') | first }}"
+  when: token_file_stat.stat.exists
+  no_log: "{{ vault_no_log }}"
+
+- name: Revoke existing token by accessor
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >
+      docker exec
+      -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
+      -e VAULT_TOKEN={{ vault_token }}
+      hashivault
+      vault token revoke -accessor {{ old_accessor }}
+  when: token_file_stat.stat.exists
+  changed_when: true
+  no_log: "{{ vault_no_log }}"
+
+- name: Create new {{ _policy.token_display_name }} token
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >
+      docker exec
+      -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
+      -e VAULT_TOKEN={{ vault_token }}
+      hashivault
+      vault token create
+      -policy={{ _policy.name }}
+      -ttl={{ _policy.token_ttl }}
+      -display-name={{ _policy.token_display_name }}
+      -format=json
+  register: token_create_result
+  changed_when: true
+  no_log: "{{ vault_no_log }}"
+
+- name: Extract new token and accessor
+  ansible.builtin.set_fact:
+    new_token: "{{ (token_create_result.stdout | from_json).auth.client_token }}"
+    new_accessor: "{{ (token_create_result.stdout | from_json).auth.accessor }}"
+    new_ttl_seconds: "{{ (token_create_result.stdout | from_json).auth.lease_duration }}"
+  no_log: "{{ vault_no_log }}"
+
+- name: Save token file to controller
+  delegate_to: localhost
+  become: false
+  ansible.builtin.copy:
+    content: |
+      TOKEN={{ new_token }}
+      ACCESSOR={{ new_accessor }}
+    dest: "{{ _policy.token_file }}"
+    mode: "0600"
+  no_log: "{{ vault_no_log }}"
+
+- name: Token rotation complete
+  ansible.builtin.debug:
+    msg:
+      - "Token created: {{ _policy.token_display_name }} (policy: {{ _policy.name }})"
+      - "TTL: {{ _policy.token_ttl }} ({{ (new_ttl_seconds | int / 3600) | round(1) }} hours)"
+      - "File: {{ _policy.token_file }}"
+      - "{% if token_file_stat.stat.exists %}Previous token revoked by accessor{% else %}First-time creation — no previous token{% endif %}"

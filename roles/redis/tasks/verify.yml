@@ -19,7 +19,7 @@
       ping
   register: redis_ping
   changed_when: false
-  no_log: "{{ mylab_nolog | default(true) }}"
+  no_log: "{{ redis_no_log }}"
 
 - name: Assert ping returned PONG
   ansible.builtin.assert:

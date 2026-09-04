@@ -22,7 +22,7 @@
       --quiet
   register: mongodb_ping
   changed_when: false
-  no_log: "{{ mylab_nolog | default(true) }}"
+  no_log: "{{ mongodb_no_log }}"
   failed_when: "'ok' not in mongodb_ping.stdout"
 
 - name: Report mongodb status

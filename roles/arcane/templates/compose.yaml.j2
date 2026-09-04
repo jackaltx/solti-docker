@@ -14,6 +14,7 @@ services:
       - UMASK=002
       - GIN_MODE=release
       - ENVIRONMENT=production
+      - DOMAIN={{ arcane_host }}.{{ domain }}
     env_file:
       - {{ service_properties.secrets_file }}
     volumes:

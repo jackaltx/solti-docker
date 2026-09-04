@@ -1,6 +1,10 @@
 ---
 redis_state: present
 
+# Controlled at inventory level via mylab_nolog (group_vars/all.yml)
+# Override per-run: -e redis_no_log=false
+redis_no_log: "{{ mylab_nolog | default(true) }}"
+
 redis_version: "latest"
 redis_commander_version: "latest"
 redis_insight_version: "latest"
@@ -17,9 +21,10 @@ redis_host: "redis"
 redis_ui_host: "redis-ui"
 redis_insight_host: "redis-insight"
 
-# Host port binding — empty means no host exposure (Docker-network-only).
-# Set to "127.0.0.1:6379" to expose locally for non-Docker services.
-redis_host_port: ""
+# Host port binding — set redis_host_address to enable; leave empty for Docker-network-only.
+# Set redis_host_address to a specific IP to expose on that interface.
+redis_host_address: "127.0.0.1"
+redis_host_port: "6379"
 
 # Password — empty means no auth (dev default).
 # Set via: export REDIS_PASSWORD=... before running manage-svc.sh

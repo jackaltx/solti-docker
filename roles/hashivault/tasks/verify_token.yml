@@ -1,0 +1,165 @@
+---
+# Behavioral verification of scoped tokens against a canary secret.
+# Canary path: kv/hosts/ansible-verify/token-canary
+# Admin token: must read + write. Service token: must read, must NOT write or delete.
+
+- name: Resolve policy token file paths
+  ansible.builtin.set_fact:
+    _service_policy: "{{ vault_policies | selectattr('name', 'equalto', 'readonly') | first }}"
+    _admin_policy: "{{ vault_policies | selectattr('name', 'equalto', 'admin') | first }}"
+
+- name: Check service token file exists
+  delegate_to: localhost
+  become: false
+  ansible.builtin.stat:
+    path: "{{ _service_policy.token_file }}"
+  register: service_token_stat
+
+- name: Check admin token file exists
+  delegate_to: localhost
+  become: false
+  ansible.builtin.stat:
+    path: "{{ _admin_policy.token_file }}"
+  register: admin_token_stat
+
+- name: Fail if token files missing
+  ansible.builtin.fail:
+    msg: >
+      Token files missing. Run rotate_read_token and rotate_admin_token first.
+      Missing: {% if not service_token_stat.stat.exists %}{{ _service_policy.token_file }} {% endif %}
+               {% if not admin_token_stat.stat.exists %}{{ _admin_policy.token_file }}{% endif %}
+  when: not service_token_stat.stat.exists or not admin_token_stat.stat.exists
+
+- name: Read service token
+  ansible.builtin.set_fact:
+    service_token: "{{ lookup('file', _service_policy.token_file) | regex_search('TOKEN=(.+)', '\\1') | first }}"
+  no_log: "{{ vault_no_log }}"
+
+- name: Read admin token
+  ansible.builtin.set_fact:
+    admin_token: "{{ lookup('file', _admin_policy.token_file) | regex_search('TOKEN=(.+)', '\\1') | first }}"
+  no_log: "{{ vault_no_log }}"
+
+- name: Set canary value with timestamp
+  ansible.builtin.set_fact:
+    canary_value: "admin-{{ lookup('pipe', 'date +%s') }}"
+
+# ── Admin token: positive tests ───────────────────────────────────────────────
+
+- name: "Admin: write canary secret"
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >
+      docker exec
+      -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
+      -e VAULT_TOKEN={{ admin_token }}
+      hashivault
+      vault kv put kv/hosts/ansible-verify/token-canary value={{ canary_value }}
+  register: admin_write_result
+  changed_when: true
+  no_log: "{{ vault_no_log }}"
+
+- name: Assert admin write succeeded
+  ansible.builtin.fail:
+    msg: "FAIL: admin token could not write canary — check admin policy"
+  when: admin_write_result.rc != 0
+
+- name: "Admin: read canary secret"
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >
+      docker exec
+      -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
+      -e VAULT_TOKEN={{ admin_token }}
+      hashivault
+      vault kv get -format=json kv/hosts/ansible-verify/token-canary
+  register: admin_read_result
+  no_log: "{{ vault_no_log }}"
+
+- name: Assert admin read value matches
+  ansible.builtin.fail:
+    msg: "FAIL: admin token read returned wrong value — expected {{ canary_value }}"
+  when: (admin_read_result.stdout | from_json).data.data.value != canary_value
+
+# ── Service token: positive test ─────────────────────────────────────────────
+
+- name: "Service: read canary secret"
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >
+      docker exec
+      -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
+      -e VAULT_TOKEN={{ service_token }}
+      hashivault
+      vault kv get -format=json kv/hosts/ansible-verify/token-canary
+  register: service_read_result
+  no_log: "{{ vault_no_log }}"
+
+- name: Assert service read value matches
+  ansible.builtin.fail:
+    msg: "FAIL: service token could not read canary — check readonly policy"
+  when: service_read_result.rc != 0 or (service_read_result.stdout | from_json).data.data.value != canary_value
+
+# ── Service token: negative tests (must be denied) ───────────────────────────
+
+- name: "Service: attempt write (must be denied)"
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >
+      docker exec
+      -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
+      -e VAULT_TOKEN={{ service_token }}
+      hashivault
+      vault kv put kv/hosts/ansible-verify/token-canary value=readonly-attempt
+  register: service_write_result
+  failed_when: false
+  changed_when: false
+  no_log: "{{ vault_no_log }}"
+
+- name: Assert service write was denied
+  ansible.builtin.fail:
+    msg: "SECURITY FAIL: service (readonly) token was able to write — check readonly policy"
+  when: service_write_result.rc == 0
+
+- name: "Service: attempt metadata delete (must be denied)"
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >
+      docker exec
+      -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
+      -e VAULT_TOKEN={{ service_token }}
+      hashivault
+      vault kv metadata delete kv/hosts/ansible-verify/token-canary
+  register: service_delete_result
+  failed_when: false
+  changed_when: false
+  no_log: "{{ vault_no_log }}"
+
+- name: Assert service delete was denied
+  ansible.builtin.fail:
+    msg: "SECURITY FAIL: service (readonly) token was able to delete — check readonly policy"
+  when: service_delete_result.rc == 0
+
+# ── Cleanup ───────────────────────────────────────────────────────────────────
+
+- name: "Cleanup: delete canary secret"
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >
+      docker exec
+      -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
+      -e VAULT_TOKEN={{ admin_token }}
+      hashivault
+      vault kv metadata delete kv/hosts/ansible-verify/token-canary
+  changed_when: true
+  no_log: "{{ vault_no_log }}"
+
+- name: Verification summary
+  ansible.builtin.debug:
+    msg:
+      - "PASS: admin token write"
+      - "PASS: admin token read"
+      - "PASS: service token read"
+      - "PASS: service token write denied (rc={{ service_write_result.rc }})"
+      - "PASS: service token delete denied (rc={{ service_delete_result.rc }})"
+      - "Canary cleaned up"

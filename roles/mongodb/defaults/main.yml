@@ -1,6 +1,10 @@
 ---
 mongodb_state: present
 
+# Controlled at inventory level via mylab_nolog (group_vars/all.yml)
+# Override per-run: -e mongodb_no_log=false
+mongodb_no_log: "{{ mylab_nolog | default(true) }}"
+
 mongodb_version: "latest"
 mongodb_express_version: "latest"
 mongodb_freeze: false

@@ -16,12 +16,17 @@ vault_enable_audit: true
 # mlock requires kernel privileges not available in containers — disable for Docker deployments
 vault_disable_mlock: true
 
-# Set false to see censored output during debugging
-vault_no_log: true
+# Controlled at inventory level via mylab_nolog (group_vars/all.yml)
+# Override per-run: -e vault_no_log=false
+vault_no_log: "{{ mylab_nolog | default(true) }}"
 
 # Import state
 vault_import_file: "{{ lookup('env', 'LAB_SECRETS') }}"
 vault_overwrite: "{{ lookup('env', 'VAULT_OVERWRITE') | default(false) | bool }}"
+
+# Token rotation — TTL and file path live with the policy definition below
+
+# SMELL  hard cooded path for "vault_keys_output_dir".
 
 # Init / unseal
 vault_key_shares: 5
@@ -34,17 +39,39 @@ vault_keys_backup: true
 # Auth
 vault_enable_userpass: true
 vault_enable_approle: true
-vault_admin_username: "admin" #should this be harcoded ?
+vault_admin_username: "admin" # SMELL should this be harcoded ?  it is prudent to not use that username when you can
 vault_admin_password: "{{ lookup('env', 'VAULT_ADMIN_PASSWORD') | default('') }}"
 
-# Policies
+# SMELL  The admin token has access to it all, is it required for an agent?
+# Admin token is human-only (operator). Agents should use importer or readonly tokens.
+#
+# Policies with token_file generate a rotatable token stored on the controller.
+# Policies without token_file are rules-only (no token issued).
+
 vault_policies:
   - name: "admin"
+    token_ttl: "720h"
+    token_file: "{{ vault_keys_output_dir }}/{{ inventory_hostname }}-vault-admin-token.txt"
+    token_display_name: "admin-ops"
     rules: |
       path "*" {
         capabilities = ["create", "read", "update", "delete", "list", "sudo"]
       }
+  - name: "importer"
+    token_ttl: "720h"
+    token_file: "{{ vault_keys_output_dir }}/{{ inventory_hostname }}-vault-importer-token.txt"
+    token_display_name: "agent-importer"
+    rules: |
+      path "kv/data/hosts/*" {
+        capabilities = ["create", "read", "update"]
+      }
+      path "kv/metadata/hosts/*" {
+        capabilities = ["read", "list", "delete"]
+      }
   - name: "readonly"
+    token_ttl: "2160h"
+    token_file: "{{ vault_keys_output_dir }}/{{ inventory_hostname }}-vault-service-token.txt"
+    token_display_name: "service-readonly"
     rules: |
       path "kv/*" {
         capabilities = ["read", "list"]

@@ -134,7 +134,7 @@ target_hosts() {
 prompt_user() {
     local command="$1"
     [[ "$YES_FLAG" == "true" ]] && return 0
-    [[ "$command" == "verify" ]] && return 0
+    [[ "$command" == "verify" || "$command" == "token_status" ]] && return 0
 
     local target; target=$(target_hosts)
     echo ""

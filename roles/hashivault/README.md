@@ -2,52 +2,132 @@
 
 HashiCorp Vault deployment and lifecycle management for solti-docker.
 
+## Architecture
+
+All vault operations are standalone task files callable via `svc-manage.sh`. Only
+`prepare/deploy/remove` go through `main.yml`. Everything else — verify, import, token
+management — is a task file invoked directly via `tasks_from`. New operational tasks
+can be added by dropping a `.yml` file into `tasks/` with no plumbing changes elsewhere.
+
+## Token Tiers
+
+| Token | File | Policy | Who holds it | Used for |
+|-------|------|--------|--------------|----------|
+| Root | `{host}-vault-keys.json` | superuser | Human only | `configure`, `initialize`, `rotate_*` |
+| Admin | `{host}-vault-admin-token.txt` | `*` rw+sudo | Human only | Ad-hoc ops, emergency |
+| Importer | `{host}-vault-importer-token.txt` | `kv/data/hosts/*` write | Import agents | `import` — writing secrets to KV |
+| Service | `{host}-vault-service-token.txt` | `kv/*` read | Deploy agents | `deploy` — service credential lookups |
+
+Root and admin tokens are human-only. Agents use importer (write) or service (read) tokens.
+Giving an agent the admin token (`path "*"` + sudo) allows policy changes, token creation,
+and auth method management — far beyond what any agent should need.
+
 ## Full Lifecycle
 
 ```
-deploy → initialize → unseal → configure → verify → import
+deploy → initialize → unseal → configure → rotate_read_token → rotate_admin_token → verify_token → import
 ```
 
-Each step is a separate manual action. **Order is required** — verify and import depend
-on configure having been run (KV engine must be enabled first).
+Each step is a separate manual action. **Order matters** — configure must run before
+token rotation (policies must exist), and verify/import depend on the KV engine being enabled.
 
 ## Commands
 
-All run from the `solti-docker/` directory. Default target is `hashivault_svc` inventory group.
+All commands run from the `solti-docker/` directory. Use `-i inventory/<host>.yml` to target a specific host.
+
+### Service Lifecycle
 
 ```bash
 # 1. Deploy container
-./svc-manage.sh -h dockarr hashivault deploy
+./svc-manage.sh -i inventory/dockarr.yml hashivault deploy
 
 # 2. Initialize (one-time — generates unseal keys and root token)
-./svc-manage.sh -h dockarr hashivault initialize
+./svc-manage.sh -i inventory/dockarr.yml hashivault initialize
 #   → writes ~/.secrets/vault-secrets/dockarr-vault-keys.json
 #   → writes ~/.secrets/vault-secrets/dockarr-vault-admin-credentials.txt
 
-# 3. Unseal (after every container restart)
-./svc-manage.sh -h dockarr hashivault unseal
+# 3. Unseal (required after every container restart)
+./svc-manage.sh -i inventory/dockarr.yml hashivault unseal
 
-# 4. Configure (KV engine, policies, auth methods)
-VAULT_ADMIN_PASSWORD=yourpassword ./svc-manage.sh -h dockarr hashivault configure
+# 4. Configure (KV engine, policies, auth methods — run once after initialize)
+VAULT_ADMIN_PASSWORD=yourpassword ./svc-manage.sh -i inventory/dockarr.yml hashivault configure
+```
 
-# 5. Verify (health check + KV round-trip test)
-./svc-manage.sh -h dockarr hashivault verify
-#   → writes {"test_key": "vault-verify-ok", "round_trip": "confirmed"} to kv/hosts/ansible-verify/ansible-verify
-#   → reads it back, asserts values match
-#   → deletes fixture
+### Token Management
 
-# 6. Import secrets from LabSecrets.yml
-./svc-manage.sh -h dockarr hashivault import
-#   → reads ~/.secrets/LabSecrets.yml (override: -e vault_import_file=<path>)
-#   → writes kv/hosts/<host>/<service> for each entry
-#   → FAILS on conflict unless vault_overwrite=true
+```bash
+# 5. Create/rotate service (readonly) token — 90d TTL default
+./svc-manage.sh -i inventory/dockarr.yml hashivault rotate_read_token
+./svc-manage.sh -i inventory/dockarr.yml hashivault rotate_read_token -e vault_service_token_ttl=4320h
+
+# 6. Create/rotate importer token (agent write access to kv/hosts/*) — 30d TTL default
+./svc-manage.sh -i inventory/dockarr.yml hashivault rotate_importer_token
+./svc-manage.sh -i inventory/dockarr.yml hashivault rotate_importer_token -e vault_importer_token_ttl=168h
+
+# 7. Create/rotate admin token (human only — full access) — 30d TTL default
+./svc-manage.sh -i inventory/dockarr.yml hashivault rotate_admin_token
+./svc-manage.sh -i inventory/dockarr.yml hashivault rotate_admin_token -e vault_admin_token_ttl=168h
+
+# Check token state (no confirmation prompt, read-only)
+./svc-manage.sh -i inventory/dockarr.yml hashivault token_status
+
+# Verify token permissions behaviorally (canary write/read/deny test)
+./svc-manage.sh -i inventory/dockarr.yml hashivault verify_token
+```
+
+Rotation revokes the previous token by accessor before issuing a new one. First run
+(no file exists) skips revocation and just creates. Token files store both `TOKEN=` and
+`ACCESSOR=` so rotation is safe even if you lose track of the old value.
+
+### Secret Import
+
+```bash
+# 8. Import secrets (uses importer token — scoped write to kv/hosts/*)
+export VAULT_TOKEN=$(grep ^TOKEN ~/.secrets/vault-secrets/dockarr-vault-importer-token.txt | cut -d= -f2)
+export VAULT_ADDR=https://vault.example.com
+LAB_SECRETS=~/.secrets/LabSecrets.yml ./svc-manage.sh -i inventory/dockarr.yml hashivault import
 
 # Overwrite existing secrets
-./svc-manage.sh -h dockarr hashivault import -e vault_overwrite=true
+VAULT_OVERWRITE=true LAB_SECRETS=~/.secrets/LabSecrets.yml \
+  ./svc-manage.sh -i inventory/dockarr.yml hashivault import
 
-# Import a different secrets file
-./svc-manage.sh -h dockarr hashivault import -e vault_import_file=~/.secrets/staging.yml
+# Import a specific file
+./svc-manage.sh -i inventory/dockarr.yml hashivault import -e vault_import_file=~/.secrets/staging.yml
 ```
+
+### Verification
+
+```bash
+# Health check + KV round-trip test (uses root token from keys file)
+./svc-manage.sh -i inventory/dockarr.yml hashivault verify
+```
+
+## Loading Tokens
+
+```bash
+export VAULT_ADDR=https://vault.example.com
+
+# Service deployments — readonly token (deploy agents)
+export VAULT_TOKEN=$(grep ^TOKEN ~/.secrets/vault-secrets/dockarr-vault-service-token.txt | cut -d= -f2)
+./svc-manage.sh -i inventory/dockarr.yml redis deploy
+
+# Import / write secrets — importer token (import agents)
+export VAULT_TOKEN=$(grep ^TOKEN ~/.secrets/vault-secrets/dockarr-vault-importer-token.txt | cut -d= -f2)
+LAB_SECRETS=~/.secrets/LabSecrets.yml ./svc-manage.sh -i inventory/dockarr.yml hashivault import
+
+# Ad-hoc operator work — admin token (human only)
+export VAULT_TOKEN=$(grep ^TOKEN ~/.secrets/vault-secrets/dockarr-vault-admin-token.txt | cut -d= -f2)
+```
+
+## Token File Format
+
+```
+TOKEN=hvs.CAESIxxxxxx
+ACCESSOR=abc123def456
+```
+
+Both values written by `rotate_read_token` / `rotate_admin_token`. Accessor is used
+to revoke the old token on next rotation without needing the token value itself.
 
 ## Secret Store Layout
 
@@ -58,7 +138,6 @@ kv/hosts/dockarr/redis      → {password: ...}
 kv/hosts/dockarr/grafana    → {admin_user: ..., admin_password: ...}
 kv/hosts/bot-test/mongodb   → {root_user: ..., root_password: ...}
 kv/hosts/mylab/linode       → {token: ...}
-...
 ```
 
 Mirrors the 3-level structure in `~/.secrets/LabSecrets.yml`:
@@ -74,23 +153,43 @@ host:
 - **First run**: all paths written, exits 0
 - **Re-run without `vault_overwrite`**: any existing path prints `CONFLICT`, all conflicts collected, exits 1
 - **Re-run with `vault_overwrite=true`**: existing paths overwritten, exits 0
-- No prompts — use the extra-var or `VAULT_OVERWRITE=true` env var
 
 ## Key Files
 
 | File | Purpose |
 |------|---------|
-| `defaults/main.yml` | All defaults including `vault_import_file`, `vault_overwrite` |
+| `defaults/main.yml` | All defaults including TTLs, token file paths |
+| `tasks/rotate_token.yml` | Parameterized rotation logic (shared) |
+| `tasks/rotate_read_token.yml` | Rotate service (readonly) token — deploy agents |
+| `tasks/rotate_importer_token.yml` | Rotate importer token — import agents |
+| `tasks/rotate_admin_token.yml` | Rotate admin token — human operators only |
+| `tasks/token_status.yml` | Display current token state (read-only) |
+| `tasks/verify_token.yml` | Canary behavioral test — confirms policy enforcement |
 | `tasks/verify.yml` | Health check + KV round-trip test |
 | `tasks/import.yml` | Read YAML secrets → write to Vault KV |
 | `templates/vault-import.sh.j2` | Bash script generated at import time |
-| `~/.secrets/vault-secrets/<host>-vault-keys.json` | Unseal keys + root token (controller-local) |
+| `~/.secrets/vault-secrets/<host>-vault-keys.json` | Unseal keys + root token |
+| `~/.secrets/vault-secrets/<host>-vault-service-token.txt` | Readonly token + accessor (deploy agents) |
+| `~/.secrets/vault-secrets/<host>-vault-importer-token.txt` | Importer token + accessor (import agents) |
+| `~/.secrets/vault-secrets/<host>-vault-admin-token.txt` | Admin token + accessor (human only) |
 | `~/.secrets/LabSecrets.yml` | Source of truth for secrets to import |
+
+## Adding New Tasks
+
+Drop a `.yml` file in `tasks/`. It becomes callable immediately:
+
+```bash
+./svc-manage.sh -i inventory/dockarr.yml hashivault <your_task>
+```
+
+No changes to `main.yml`, `svc-manage.sh`, or any other file required.
+Examples of tasks that fit this pattern: `token_status`, `rotate_read_token`, `verify_token` —
+any operational, diagnostic, or maintenance action that isn't a state change.
 
 ## Vault Topology
 
 | Host | Role | Status |
 |------|------|--------|
-| dockarr | Primary | Deploy here first |
+| dockarr | Primary | Live |
 | truenas | HA failover | Future sprint |
 | firefly/podma | Podman/RHEL effort | Deferred |
