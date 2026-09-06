@@ -1,0 +1,91 @@
+---
+# Per-bot MongoDB user setup — called from configure.yml loop.
+# Loop var: _bot  (keys: name, database, roles)
+#
+# Vault path: kv/hosts/<inventory_hostname>/<bot>/mongodb → {username, password}
+# Bot identity is the key — matches rustfs and future services under the same subtree.
+
+# ── Vault check ──────────────────────────────────────────────────────────────
+
+- name: "{{ _bot.name }} — check Vault for existing credentials"
+  ansible.builtin.uri:
+    url: "{{ lookup('env', 'VAULT_ADDR') }}/v1/kv/data/hosts/{{ inventory_hostname }}/{{ _bot.name }}/mongodb"
+    headers:
+      X-Vault-Token: "{{ lookup('env', 'VAULT_TOKEN') }}"
+    status_code: [200, 404]
+  register: _vault_result
+  delegate_to: localhost
+  become: false
+  no_log: "{{ mongodb_no_log }}"
+
+- name: "{{ _bot.name }} — use existing Vault credentials"
+  ansible.builtin.set_fact:
+    _mongo_user: "{{ _vault_result.json.data.data.username }}"
+    _mongo_pass: "{{ _vault_result.json.data.data.password }}"
+    _creds_new: false
+  when: _vault_result.status == 200
+
+- name: "{{ _bot.name }} — generate new credentials"
+  ansible.builtin.set_fact:
+    _mongo_user: "{{ _bot.name }}"
+    _mongo_pass: "{{ lookup('password', '/dev/null length=32 chars=ascii_letters,digits') }}"
+    _creds_new: true
+  when: _vault_result.status == 404
+
+# ── MongoDB user ──────────────────────────────────────────────────────────────
+
+- name: "{{ _bot.name }} — create or update MongoDB user"
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >-
+      docker exec mongodb mongosh
+      --username {{ mongodb_root_user }}
+      --password {{ mongodb_root_password }}
+      --authenticationDatabase admin
+      --quiet
+      --eval "
+        var target = db.getSiblingDB('{{ _bot.database }}');
+        var existing = target.getUser('{{ _mongo_user }}');
+        if (existing) {
+          target.updateUser('{{ _mongo_user }}', {pwd: '{{ _mongo_pass }}'});
+          print('UPDATED');
+        } else {
+          target.createUser({
+            user: '{{ _mongo_user }}',
+            pwd: '{{ _mongo_pass }}',
+            roles: [{% for r in _bot.roles %}{role: '{{ r }}', db: '{{ _bot.database }}'}{% if not loop.last %}, {% endif %}{% endfor %}]
+          });
+          print('CREATED');
+        }
+      "
+  register: _mongo_result
+  changed_when: "'CREATED' in _mongo_result.stdout or 'UPDATED' in _mongo_result.stdout"
+  no_log: "{{ mongodb_no_log }}"
+
+# ── Vault write ───────────────────────────────────────────────────────────────
+
+- name: "{{ _bot.name }} — write credentials to Vault"
+  ansible.builtin.uri:
+    url: "{{ lookup('env', 'VAULT_ADDR') }}/v1/kv/data/hosts/{{ inventory_hostname }}/{{ _bot.name }}/mongodb"
+    method: POST
+    headers:
+      X-Vault-Token: "{{ lookup('env', 'VAULT_WRITE_TOKEN') | default(lookup('env', 'VAULT_TOKEN'), true) }}"
+    body_format: json
+    body:
+      data:
+        username: "{{ _mongo_user }}"
+        password: "{{ _mongo_pass }}"
+        database: "{{ _bot.database }}"
+        uri: "mongodb://{{ _mongo_user }}:{{ _mongo_pass }}@localhost:27017/{{ _bot.database }}"
+    status_code: [200, 204]
+  delegate_to: localhost
+  become: false
+  when: _creds_new
+  no_log: "{{ mongodb_no_log }}"
+
+- name: "{{ _bot.name }} — report"
+  ansible.builtin.debug:
+    msg: >-
+      {{ _bot.name }}: MongoDB user '{{ _mongo_user }}' →
+      database '{{ _bot.database }}' roles {{ _bot.roles }}
+      {{ '(credentials written to Vault)' if _creds_new else '(existing Vault credentials reused)' }}

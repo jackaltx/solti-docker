@@ -1,0 +1,102 @@
+---
+# Per-bot IAM user setup — called from configure.yml loop.
+# Loop var: _bot  (keys: name, bucket)
+# Expects: _mc, _policy_dir, _rustfs_url set by configure.yml
+
+# ── Vault check ─────────────────────────────────────────────────────────────
+
+- name: "{{ _bot.name }} — check Vault for existing credentials"
+  ansible.builtin.uri:
+    url: "{{ lookup('env', 'VAULT_ADDR') }}/v1/kv/data/hosts/{{ inventory_hostname }}/{{ _bot.name }}/rustfs"
+    headers:
+      X-Vault-Token: "{{ lookup('env', 'VAULT_TOKEN') }}"
+    status_code: [200, 404]
+  register: _vault_result
+  delegate_to: localhost
+  become: false
+  no_log: "{{ rustfs_no_log }}"
+
+- name: "{{ _bot.name }} — use existing Vault credentials"
+  ansible.builtin.set_fact:
+    _access_key: "{{ _vault_result.json.data.data.access_key }}"
+    _secret_key: "{{ _vault_result.json.data.data.secret_key }}"
+    _creds_new: false
+  when: _vault_result.status == 200
+
+- name: "{{ _bot.name }} — generate new credentials"
+  ansible.builtin.set_fact:
+    _access_key: "{{ _bot.name }}"
+    _secret_key: "{{ lookup('password', '/dev/null length=32 chars=ascii_letters,digits') }}"
+    _creds_new: true
+  when: _vault_result.status == 404
+
+# ── rustfs IAM user ─────────────────────────────────────────────────────────
+
+- name: "{{ _bot.name }} — create IAM user in rustfs"
+  ansible.builtin.command:
+    cmd: "{{ _mc }} --no-color admin user add rustfs {{ _access_key }} {{ _secret_key }}"
+  changed_when: true
+  no_log: "{{ rustfs_no_log }}"
+
+# ── Bucket policy ────────────────────────────────────────────────────────────
+
+- name: "{{ _bot.name }} — write scoped bucket policy"
+  ansible.builtin.copy:
+    content: |
+      {
+        "Version": "2012-10-17",
+        "Statement": [{
+          "Effect": "Allow",
+          "Action": ["s3:*"],
+          "Resource": [
+            "arn:aws:s3:::{{ _bot.bucket }}",
+            "arn:aws:s3:::{{ _bot.bucket }}/*"
+          ]
+        }]
+      }
+    dest: "{{ _policy_dir }}/{{ _bot.name }}.json"
+    mode: "0600"
+
+- name: "{{ _bot.name }} — create rustfs policy"
+  ansible.builtin.command:
+    cmd: "{{ _mc }} --no-color admin policy create rustfs solti-{{ _bot.name }} {{ _policy_dir }}/{{ _bot.name }}.json"
+  changed_when: true
+  register: _policy_create
+  failed_when:
+    - _policy_create.rc != 0
+    - "'already exists' not in _policy_create.stderr"
+
+- name: "{{ _bot.name }} — attach policy to user"
+  ansible.builtin.command:
+    cmd: "{{ _mc }} --no-color admin policy attach rustfs solti-{{ _bot.name }} --user {{ _access_key }}"
+  changed_when: true
+  register: _policy_attach
+  failed_when:
+    - _policy_attach.rc != 0
+    - "'already attached' not in _policy_attach.stderr"
+
+# ── Vault write ──────────────────────────────────────────────────────────────
+
+- name: "{{ _bot.name }} — write credentials to Vault"
+  ansible.builtin.uri:
+    url: "{{ lookup('env', 'VAULT_ADDR') }}/v1/kv/data/hosts/{{ inventory_hostname }}/{{ _bot.name }}/rustfs"
+    method: POST
+    headers:
+      X-Vault-Token: "{{ lookup('env', 'VAULT_WRITE_TOKEN') | default(lookup('env', 'VAULT_TOKEN'), true) }}"
+    body_format: json
+    body:
+      data:
+        access_key: "{{ _access_key }}"
+        secret_key: "{{ _secret_key }}"
+    status_code: [200, 204]
+  delegate_to: localhost
+  become: false
+  when: _creds_new
+  no_log: "{{ rustfs_no_log }}"
+
+- name: "{{ _bot.name }} — report"
+  ansible.builtin.debug:
+    msg: >-
+      {{ _bot.name }}: IAM user '{{ _access_key }}' →
+      bucket '{{ _bot.bucket }}' policy 'solti-{{ _bot.name }}'
+      {{ '(credentials written to Vault)' if _creds_new else '(existing Vault credentials reused)' }}

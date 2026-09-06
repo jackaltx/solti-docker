@@ -1,0 +1,74 @@
+---
+# Create per-bot IAM users in rustfs with scoped bucket policies.
+# Credentials are generated once and persisted to Vault at:
+#   kv/hosts/<inventory_hostname>/rustfs/<bot-name> → {access_key, secret_key}
+#
+# Idempotent: reads Vault first — only generates new credentials if the path
+# does not exist. Existing bots get their Vault credentials reapplied to rustfs
+# (handles re-deploy after a rustfs wipe).
+#
+# Requires: VAULT_ADDR and VAULT_TOKEN set in shell (source ~/.secrets/LabProvision)
+#
+# Usage:
+#   ./svc-manage.sh -i inventory/hosts/bot-test.yml rustfs configure
+#
+# Variables:
+#   rustfs_iam_users  - list of {name, bucket} defining bot IAM users
+#                       defined in inventory/group_vars/rustfs_svc.yml
+
+- name: Set configure facts
+  ansible.builtin.set_fact:
+    _mc: "/tmp/minio-mc-{{ inventory_hostname }}"
+    _policy_dir: "/tmp/rustfs-policies-{{ inventory_hostname }}"
+    _rustfs_url: "http://127.0.0.1:9000"
+
+- name: Ensure policy temp dir exists
+  ansible.builtin.file:
+    path: "{{ _policy_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Download MinIO mc binary
+  ansible.builtin.get_url:
+    url: "https://dl.min.io/client/mc/release/linux-amd64/mc"
+    dest: "{{ _mc }}"
+    mode: "0755"
+    force: false
+
+- name: Configure mc alias for rustfs
+  ansible.builtin.command:
+    cmd: "{{ _mc }} --no-color alias set rustfs {{ _rustfs_url }} {{ rustfs_access_key }} {{ rustfs_secret_key }}"
+  changed_when: true
+  no_log: "{{ rustfs_no_log }}"
+
+- name: Verify mc can reach rustfs
+  ansible.builtin.command:
+    cmd: "{{ _mc }} --no-color admin info rustfs"
+  register: _mc_info
+  changed_when: false
+  no_log: "{{ rustfs_no_log }}"
+
+- name: Report rustfs connection
+  ansible.builtin.debug:
+    msg: "Connected to rustfs — proceeding to configure {{ rustfs_iam_users | length }} IAM user(s)"
+
+- name: Configure IAM user for each bot
+  ansible.builtin.include_tasks: configure_iam_user.yml
+  loop: "{{ rustfs_iam_users }}"
+  loop_control:
+    loop_var: _bot
+    label: "{{ _bot.name }}"
+
+- name: Remove mc binary
+  ansible.builtin.file:
+    path: "{{ _mc }}"
+    state: absent
+
+- name: Remove policy temp dir
+  ansible.builtin.file:
+    path: "{{ _policy_dir }}"
+    state: absent
+
+- name: Report configure complete
+  ansible.builtin.debug:
+    msg: "rustfs IAM configuration complete for {{ rustfs_iam_users | map(attribute='name') | list | join(', ') }}"

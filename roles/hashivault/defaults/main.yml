@@ -77,6 +77,27 @@ vault_policies:
         capabilities = ["read", "list"]
       }
 
+# Per-bot AppRole roles.
+# Each entry creates a policy, role, and writes role-id + secret-id to vault_keys_output_dir.
+# These are then deployed to the bot host by solti-matrix-bots/_bot_base/tasks/deploy_approle.yml.
+#
+# Fields:
+#   name:          bot name — used for policy name, role name, and file name prefix
+#   bot_host:      inventory_hostname of the host where the bot runs (Vault path key)
+#   matrix_host:   inventory_hostname of the Matrix server (for synapse/bots/<name> path)
+#   token_ttl:     short-lived token lifetime (bot re-auths on restart)
+#   token_max_ttl: hard cap on token lifetime
+#   secret_id_ttl: how long the secret-id is valid before needing rotation
+#   secret_id_num_uses: 0 = unlimited (safe for restartable services)
+vault_bot_roles:
+  - name: "card-capture"
+    bot_host: "bot-test"
+    matrix_host: "matrix-web"
+    token_ttl: "2h"
+    token_max_ttl: "4h"
+    secret_id_ttl: "720h"
+    secret_id_num_uses: 0
+
 service_properties:
   name: "hashivault"
   project_dir: "{{ install_root }}/Projects/hashivault"

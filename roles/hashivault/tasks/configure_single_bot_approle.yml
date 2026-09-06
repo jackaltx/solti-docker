@@ -1,0 +1,103 @@
+---
+# Process one bot AppRole entry from vault_bot_roles.
+# Called by configure_bot_approle.yml with loop_var: _bot_role
+
+- name: "{{ _bot_role.name }} | Write Vault policy"
+  become: "{{ docker_become }}"
+  ansible.builtin.shell:
+    cmd: |
+      docker exec -i \
+        -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }} \
+        -e VAULT_TOKEN={{ vault_token }} \
+        hashivault vault policy write {{ _bot_role.name }}-bot - <<'EOF'
+      path "kv/data/hosts/{{ _bot_role.bot_host }}/{{ _bot_role.name }}/*" {
+        capabilities = ["read"]
+      }
+      path "kv/metadata/hosts/{{ _bot_role.bot_host }}/{{ _bot_role.name }}/*" {
+        capabilities = ["read", "list"]
+      }
+      path "kv/data/hosts/{{ _bot_role.matrix_host }}/synapse/bots/{{ _bot_role.name }}" {
+        capabilities = ["read"]
+      }
+      EOF
+  register: policy_write
+  changed_when: policy_write.rc == 0
+  no_log: "{{ vault_no_log }}"
+
+- name: "{{ _bot_role.name }} | Create/update AppRole role"
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >
+      docker exec
+      -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
+      -e VAULT_TOKEN={{ vault_token }}
+      hashivault vault write
+      auth/approle/role/{{ _bot_role.name }}
+      policies={{ _bot_role.name }}-bot
+      token_ttl={{ _bot_role.token_ttl | default('2h') }}
+      token_max_ttl={{ _bot_role.token_max_ttl | default('4h') }}
+      secret_id_ttl={{ _bot_role.secret_id_ttl | default('720h') }}
+      secret_id_num_uses={{ _bot_role.secret_id_num_uses | default(0) }}
+  register: role_write
+  changed_when: role_write.rc == 0
+  no_log: "{{ vault_no_log }}"
+
+- name: "{{ _bot_role.name }} | Read role-id"
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >
+      docker exec
+      -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
+      -e VAULT_TOKEN={{ vault_token }}
+      hashivault vault read -format=json auth/approle/role/{{ _bot_role.name }}/role-id
+  register: role_id_result
+  changed_when: false
+  no_log: "{{ vault_no_log }}"
+
+- name: "{{ _bot_role.name }} | Extract role-id"
+  ansible.builtin.set_fact:
+    _current_role_id: "{{ (role_id_result.stdout | from_json).data.role_id }}"
+  no_log: "{{ vault_no_log }}"
+
+- name: "{{ _bot_role.name }} | Generate secret-id"
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >
+      docker exec
+      -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
+      -e VAULT_TOKEN={{ vault_token }}
+      hashivault vault write -format=json -f auth/approle/role/{{ _bot_role.name }}/secret-id
+  register: secret_id_result
+  changed_when: true
+  no_log: "{{ vault_no_log }}"
+
+- name: "{{ _bot_role.name }} | Extract secret-id"
+  ansible.builtin.set_fact:
+    _current_secret_id: "{{ (secret_id_result.stdout | from_json).data.secret_id }}"
+  no_log: "{{ vault_no_log }}"
+
+- name: "{{ _bot_role.name }} | Save role-id to controller"
+  delegate_to: localhost
+  become: false
+  ansible.builtin.copy:
+    content: "{{ _current_role_id }}"
+    dest: "{{ vault_keys_output_dir }}/{{ inventory_hostname }}-{{ _bot_role.name }}-role-id.txt"
+    mode: "0600"
+  no_log: "{{ vault_no_log }}"
+
+- name: "{{ _bot_role.name }} | Save secret-id to controller"
+  delegate_to: localhost
+  become: false
+  ansible.builtin.copy:
+    content: "{{ _current_secret_id }}"
+    dest: "{{ vault_keys_output_dir }}/{{ inventory_hostname }}-{{ _bot_role.name }}-secret-id.txt"
+    mode: "0600"
+  no_log: "{{ vault_no_log }}"
+
+- name: "{{ _bot_role.name }} | Report"
+  ansible.builtin.debug:
+    msg:
+      - "AppRole configured: {{ _bot_role.name }}"
+      - "Policy: {{ _bot_role.name }}-bot"
+      - "Role-id saved: {{ vault_keys_output_dir }}/{{ inventory_hostname }}-{{ _bot_role.name }}-role-id.txt"
+      - "Secret-id saved: {{ vault_keys_output_dir }}/{{ inventory_hostname }}-{{ _bot_role.name }}-secret-id.txt"

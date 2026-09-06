@@ -15,6 +15,9 @@ mongodb_express_image: "mongo-express:{{ mongodb_express_version }}"
 mongodb_root_user: "{{ lookup('env', 'MONGODB_ROOT_USER') | default('mongoadmin') }}"
 mongodb_root_password: "{{ lookup('env', 'MONGODB_ROOT_PASSWORD') }}"
 
+# Per-bot scoped users — override in group_vars/mongodb_svc.yml
+mongodb_bot_users: []
+
 mongodb_enable_gui: true
 mongodb_express_host: "mongo-express"
 

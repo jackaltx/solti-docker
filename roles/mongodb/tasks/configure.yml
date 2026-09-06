@@ -1,0 +1,41 @@
+---
+# Create per-bot MongoDB users with scoped database access.
+# Credentials are generated once and persisted to Vault at:
+#   kv/hosts/<inventory_hostname>/<bot-name>/mongodb → {username, password}
+#
+# Idempotent: reads Vault first — only generates new credentials if the path
+# does not exist. Existing bots get their Vault credentials reapplied to MongoDB
+# (handles re-deploy after a wipe with existing Vault state).
+#
+# Requires: VAULT_ADDR and VAULT_TOKEN set in shell (source ~/.secrets/LabProvision)
+#           VAULT_WRITE_TOKEN for writing new credentials to Vault
+#
+# Usage:
+#   export VAULT_WRITE_TOKEN=$(grep '^TOKEN=' ~/.secrets/vault-secrets/dockarr-vault-importer-token.txt | cut -d= -f2)
+#   ./svc-manage.sh -i inventory/hosts/bot-test.yml mongodb configure
+#
+# Variables:
+#   mongodb_bot_users  - list of {name, database, roles} defining per-bot users
+#                        defined in inventory/group_vars/mongodb_svc.yml
+
+- name: Assert mongodb is running
+  become: "{{ docker_become }}"
+  community.docker.docker_container_info:
+    name: mongodb
+  register: _mongodb_info
+  failed_when: _mongodb_info.container.State.Status != 'running'
+
+- name: Report configure start
+  ansible.builtin.debug:
+    msg: "Configuring {{ mongodb_bot_users | length }} MongoDB bot user(s)"
+
+- name: Configure MongoDB user for each bot
+  ansible.builtin.include_tasks: configure_bot_user.yml
+  loop: "{{ mongodb_bot_users }}"
+  loop_control:
+    loop_var: _bot
+    label: "{{ _bot.name }}"
+
+- name: Report configure complete
+  ansible.builtin.debug:
+    msg: "MongoDB user configuration complete for {{ mongodb_bot_users | map(attribute='name') | list | join(', ') }}"
