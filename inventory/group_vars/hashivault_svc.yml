@@ -4,6 +4,13 @@ hashivault_host: "vault"
 # Per-bot AppRole roles — site-specific, no credentials here.
 # Credentials (role-id, secret-id) are written to ~/.secrets/vault-secrets/ on the controller.
 # See roles/hashivault/tasks/configure_bot_approle.yml for the policy template.
+# Note: extra_read_paths includes each bot's own Matrix synapse path scoped to its
+# actual Matrix localpart (e.g. "card-capture", not the AppRole name "card-capture-bot")
+# because the base policy in configure_single_bot_approle.yml grants
+# infrastructure/<matrix_host>/synapse/bots/<name> using the AppRole/role name, which
+# does not match MATRIX_BOT_USER_ID's localpart for these bots. Scoped here to just
+# each bot's own path — not a wildcard — so a compromised bot can't read another
+# bot's Matrix password.
 vault_bot_roles:
   - name: "card-capture-bot"
     bot_host: "bot-test"
@@ -14,4 +21,15 @@ vault_bot_roles:
     secret_id_num_uses: 0
     extra_read_paths:
       - "infrastructure/mylab/anthropic"
-      - "infrastructure/matrix-web/synapse/bots/*"
+      - "infrastructure/matrix-web/synapse/bots/card-capture"
+
+  - name: "salty-bot"
+    bot_host: "bot-test"
+    matrix_host: "matrix-web"
+    token_ttl: "2h"
+    token_max_ttl: "4h"
+    secret_id_ttl: "720h"
+    secret_id_num_uses: 0
+    extra_read_paths:
+      - "infrastructure/mylab/anthropic"
+      - "infrastructure/matrix-web/synapse/bots/salty"
