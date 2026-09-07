@@ -1,6 +1,10 @@
 ---
 rustfs_state: present
 
+# Controlled at inventory level via mylab_nolog (group_vars/all.yml)
+# Override per-run: -e rustfs_no_log=false
+rustfs_no_log: "{{ mylab_nolog | default(true) }}"
+
 rustfs_version: "latest"
 rustfs_freeze: false
 rustfs_image: "rustfs/rustfs:{{ rustfs_version }}"
@@ -23,6 +27,9 @@ rustfs_host_port: "9000"
 # Credentials set in group_vars/rustfs_svc.yml via HashiVault lookup
 rustfs_access_key: ""
 rustfs_secret_key: ""
+
+# Per-bot IAM users — override in group_vars/rustfs_svc.yml
+rustfs_iam_users: []
 
 # This uses the common code _base to create the environment.
 service_properties:

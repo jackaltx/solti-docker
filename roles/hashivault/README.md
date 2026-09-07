@@ -15,7 +15,7 @@ can be added by dropping a `.yml` file into `tasks/` with no plumbing changes el
 |-------|------|--------|--------------|----------|
 | Root | `{host}-vault-keys.json` | superuser | Human only | `configure`, `initialize`, `rotate_*` |
 | Admin | `{host}-vault-admin-token.txt` | `*` rw+sudo | Human only | Ad-hoc ops, emergency |
-| Importer | `{host}-vault-importer-token.txt` | `kv/data/hosts/*` write | Import agents | `import` — writing secrets to KV |
+| Importer | `{host}-vault-importer-token.txt` | `kv/data/infrastructure/*` + `kv/data/runtime/*` write | Import agents | `import` — writing secrets to KV |
 | Service | `{host}-vault-service-token.txt` | `kv/*` read | Deploy agents | `deploy` — service credential lookups |
 
 Root and admin tokens are human-only. Agents use importer (write) or service (read) tokens.
@@ -131,21 +131,32 @@ to revoke the old token on next rotation without needing the token value itself.
 
 ## Secret Store Layout
 
-KV v2, path `kv/hosts/<host>/<service>`:
+KV v2, two namespaces under the `kv/` mount:
+
+### `kv/infrastructure/` — human-managed, imported from LabSecrets.yml
+
+Written by the `import` task. Mirrors the 3-level structure of `~/.secrets/LabSecrets.yml`:
 
 ```
-kv/hosts/dockarr/redis      → {password: ...}
-kv/hosts/dockarr/grafana    → {admin_user: ..., admin_password: ...}
-kv/hosts/bot-test/mongodb   → {root_user: ..., root_password: ...}
-kv/hosts/mylab/linode       → {token: ...}
+kv/infrastructure/dockarr/redis      → {password: ...}
+kv/infrastructure/dockarr/grafana    → {admin_user: ..., admin_password: ...}
+kv/infrastructure/mylab/anthropic    → {api_key: ...}
+kv/infrastructure/mylab/linode       → {token: ...}
+kv/infrastructure/matrix-web/synapse/bots/card-capture → {password: ...}
 ```
 
-Mirrors the 3-level structure in `~/.secrets/LabSecrets.yml`:
+LabSecrets.yml structure → Vault path: `<host>: <service>: <key>: value` maps to
+`kv/infrastructure/<host>/<service>` with each key as a field.
 
-```yaml
-host:
-  service:
-    key: value
+### `kv/runtime/` — machine-generated, written by Ansible configure tasks
+
+Written by role configure tasks (rustfs, mongodb) after service deploy. Never
+imported from LabSecrets — these are credentials Ansible generates or reads
+from the running service:
+
+```text
+kv/runtime/bot-test/card-capture/mongodb → {uri: ...}
+kv/runtime/bot-test/card-capture/rustfs  → {access_key: ..., secret_key: ...}
 ```
 
 ## Import Idempotency

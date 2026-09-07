@@ -51,7 +51,7 @@
   become: "{{ docker_become }}"
   ansible.builtin.file:
     path: "{{ _backup_dir }}/{{ _dump_file }}"
-    owner: "{{ install_root_owner }}"
+    owner: "{{ ansible_user }}"
     mode: "0600"
 
 - name: Remove archive from container tmp

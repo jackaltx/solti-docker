@@ -308,10 +308,20 @@ redeploying with new credentials: `DELETE_DATA=true ./svc-manage.sh mongodb remo
 data dir, then redeploy. The `mongorestore` pattern handles credential migration cleanly — dump
 archives contain no auth users, so restoring into a freshly-initialized instance with new creds works.
 
+**dockhand ownership of Docker/Projects/**: Dockhand runs as uid 65532 and can chown `Docker/Projects/` to itself. If a deploy fails with `Permission denied` creating a Projects subdir on dockarr, fix with: `ssh dockarr "sudo chown svcuser:svcuser ~/Docker/Projects/"`. Dockhand should not need to own the parent — it manages individual project dirs.
+
 **stale root-owned data**: If a container was ever started without `user:` and created files
 in its bind-mount path, those files will be owned by root. Switching to a non-root `user:`
 will cause `SQLITE_READONLY` or similar write failures. Fix: `ansible <host> -m command -b
 -a "chown -R <uid>:<gid> <Stacks/service/>"` before redeploying.
+
+## Redis ACLs — Deferred Design Decision
+
+Use Redis ACLs when **two or more distinct services share one Redis instance and write to overlapping key namespaces, or when a compromised consumer must not be able to reach another consumer's data or run destructive commands** (`FLUSHALL`, `CONFIG SET`, etc.).
+
+Current state: single-password auth (`--requirepass`) with one password per host in Vault at `kv/hosts/<host>/redis`. This is correct for now — bots are not yet confirmed to share a Redis instance, and the key namespace isolation requirement is unknown.
+
+**Re-evaluate at bot creation time.** Ask: does this bot share Redis with other bots on the same host? If yes, implement ACLs then — it requires a mounted `redis.conf` or `ACLFILE`, a config template, and per-bot Vault paths (`kv/hosts/<host>/redis/<bot>`), paralleling the rustfs IAM user pattern.
 
 ## Open Items for Review
 

@@ -1,0 +1,82 @@
+---
+# Redis backup — triggers a synchronous SAVE then copies dump.rdb to Backups/redis/.
+# Fetches to controller for cross-host restore.
+#
+# Usage:
+#   ./svc-manage.sh -i inventory/hosts/dockarr.yml redis backup
+#
+# Variables:
+#   redis_backup_dir          - destination on host (default: {install_root}/Backups/redis)
+#   redis_backup_local_dir    - controller-side dir  (default: ~/.solti-docker/backups/redis)
+#   redis_backup_retain_days  - days of backups to keep (default: 30)
+
+- name: Set backup facts
+  ansible.builtin.set_fact:
+    _backup_dir: "{{ redis_backup_dir | default(install_root + '/Backups/redis') }}"
+    _dump_file: "redis-{{ inventory_hostname }}-{{ now(fmt='%Y-%m-%d-%H%M') }}.rdb"
+    _local_dir: "{{ redis_backup_local_dir | default('~/.solti-docker/backups/redis') }}"
+
+- name: Ensure backup directory exists
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ _backup_dir }}"
+    state: directory
+    mode: "0700"
+    owner: "{{ ansible_user }}"
+
+- name: Trigger synchronous SAVE inside container
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker exec -e REDISCLI_AUTH={{ redis_password }} redis redis-cli SAVE
+  changed_when: true
+  no_log: "{{ redis_no_log }}"
+
+- name: Copy dump.rdb from container to backup directory
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker cp redis:/data/dump.rdb {{ _backup_dir }}/{{ _dump_file }}
+  changed_when: true
+
+- name: Set backup file permissions
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ _backup_dir }}/{{ _dump_file }}"
+    owner: "{{ ansible_user }}"
+    mode: "0600"
+
+- name: Find old backups to prune
+  ansible.builtin.find:
+    paths: "{{ _backup_dir }}"
+    patterns: "redis-*.rdb"
+    age: "{{ redis_backup_retain_days | default(30) }}d"
+    age_stamp: mtime
+  register: _old_backups
+
+- name: Remove old backups
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ _old_backups.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+
+- name: Ensure local backup directory exists on controller
+  ansible.builtin.file:
+    path: "{{ _local_dir }}"
+    state: directory
+    mode: "0700"
+  delegate_to: localhost
+  become: false
+
+- name: Fetch backup to controller
+  ansible.builtin.fetch:
+    src: "{{ _backup_dir }}/{{ _dump_file }}"
+    dest: "{{ _local_dir }}/{{ _dump_file }}"
+    flat: true
+
+- name: Report backup result
+  ansible.builtin.debug:
+    msg:
+      - "Backup on host: {{ _backup_dir }}/{{ _dump_file }}"
+      - "Backup on controller: {{ _local_dir }}/{{ _dump_file }}"
+      - "Restore: ./svc-manage.sh -i inventory/hosts/dockarr.yml redis restore"

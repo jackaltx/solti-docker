@@ -30,6 +30,11 @@ redis_host_port: "6379"
 # Set via: export REDIS_PASSWORD=... before running manage-svc.sh
 redis_password: "{{ lookup('env', 'REDIS_PASSWORD') | default('') }}"
 
+# Backup defaults
+redis_backup_dir: "{{ install_root }}/Backups/redis"
+redis_backup_local_dir: "~/.solti-docker/backups/redis"
+redis_backup_retain_days: 30
+
 service_properties:
   name: "redis"
   freeze: "{{ redis_freeze }}"

@@ -1,0 +1,207 @@
+---
+# Destructive backup/restore roundtrip test.
+#
+# WARNING: This task runs FLUSHALL on the target Redis instance.
+# Any existing data will be wiped and replaced from the backup.
+# Do NOT run against an instance with live production data unless
+# you have a separate backup you intend to keep.
+#
+# Sequence:
+#   1. Write known test keys
+#   2. SAVE — flush to dump.rdb
+#   3. Copy dump.rdb to a temp backup on the host
+#   4. FLUSHALL — destroy all in-memory data  (destructive)
+#   5. Stop container, replace dump.rdb with temp backup, start container
+#   6. Verify test keys are present
+#   7. Clean up test keys
+#
+# Usage:
+#   ./svc-manage.sh -i inventory/hosts/dockarr.yml redis verify_backup
+
+- name: Warn about destructive operation
+  ansible.builtin.debug:
+    msg:
+      - "WARNING: verify_backup will FLUSHALL then restore from a fresh dump."
+      - "Any existing data on {{ inventory_hostname }} will be replaced."
+      - "Proceeding in 5 seconds — Ctrl-C to abort."
+
+- name: Pause to allow abort
+  ansible.builtin.pause:
+    seconds: 5
+
+- name: Set test facts
+  ansible.builtin.set_fact:
+    _test_prefix: "solti_verify_backup"
+    _staging_dir: "{{ install_root }}/Backups/redis"
+    _temp_dump: "{{ install_root }}/Backups/redis/verify-roundtrip.rdb"
+
+- name: Ensure staging directory exists
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ _staging_dir }}"
+    state: directory
+    mode: "0700"
+    owner: "{{ install_root_owner }}"
+
+# --- Write test keys ---
+
+- name: Write test keys into redis
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >-
+      docker exec -e REDISCLI_AUTH={{ redis_password }} redis
+      redis-cli MSET
+      {{ _test_prefix }}:str  "hello-from-verify"
+      {{ _test_prefix }}:num  "42"
+      {{ _test_prefix }}:ts   "{{ now(fmt='%Y-%m-%dT%H:%M:%S') }}"
+  changed_when: true
+  no_log: "{{ redis_no_log }}"
+
+- name: Confirm test keys written
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >-
+      docker exec -e REDISCLI_AUTH={{ redis_password }} redis
+      redis-cli MGET
+      {{ _test_prefix }}:str
+      {{ _test_prefix }}:num
+      {{ _test_prefix }}:ts
+  register: _pre_flush
+  changed_when: false
+  no_log: "{{ redis_no_log }}"
+
+- name: Show pre-flush values
+  ansible.builtin.debug:
+    msg: "Pre-flush keys: {{ _pre_flush.stdout_lines }}"
+
+# --- Backup ---
+
+- name: Trigger synchronous SAVE
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker exec -e REDISCLI_AUTH={{ redis_password }} redis redis-cli SAVE
+  changed_when: true
+  no_log: "{{ redis_no_log }}"
+
+- name: Copy dump.rdb to temp backup location
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker cp redis:/data/dump.rdb {{ _temp_dump }}
+  changed_when: true
+
+- name: Set temp backup permissions
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ _temp_dump }}"
+    owner: "{{ install_root_owner }}"
+    mode: "0600"
+
+# --- Destroy ---
+
+- name: "DESTRUCTIVE — executing FLUSHALL on {{ inventory_hostname }}"
+  ansible.builtin.debug:
+    msg: "DESTRUCTIVE OPERATION: FLUSHALL will wipe all Redis data on {{ inventory_hostname }} now."
+
+- name: FLUSHALL — wipe all in-memory data
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker exec -e REDISCLI_AUTH={{ redis_password }} redis redis-cli FLUSHALL SYNC
+  changed_when: true
+  no_log: "{{ redis_no_log }}"
+
+- name: Verify keys are gone post-flush
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >-
+      docker exec -e REDISCLI_AUTH={{ redis_password }} redis
+      redis-cli EXISTS
+      {{ _test_prefix }}:str
+  register: _post_flush
+  changed_when: false
+  no_log: "{{ redis_no_log }}"
+
+- name: Fail if keys survived flush (unexpected)
+  ansible.builtin.fail:
+    msg: "Test keys still present after FLUSHALL — unexpected state"
+  when: _post_flush.stdout | int != 0
+
+# --- Restore ---
+
+- name: Stop redis container
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker stop redis
+  changed_when: true
+
+- name: Copy temp backup into stopped container
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker cp {{ _temp_dump }} redis:/data/dump.rdb
+  changed_when: true
+
+- name: Start redis container
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker start redis
+  changed_when: true
+
+- name: Wait for redis to accept connections
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker exec -e REDISCLI_AUTH={{ redis_password }} redis redis-cli PING
+  register: _ping
+  retries: 10
+  delay: 2
+  until: _ping.stdout == "PONG"
+  changed_when: false
+  no_log: "{{ redis_no_log }}"
+
+# --- Verify ---
+
+- name: Read back test keys
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >-
+      docker exec -e REDISCLI_AUTH={{ redis_password }} redis
+      redis-cli MGET
+      {{ _test_prefix }}:str
+      {{ _test_prefix }}:num
+      {{ _test_prefix }}:ts
+  register: _post_restore
+  changed_when: false
+  no_log: "{{ redis_no_log }}"
+
+- name: Fail if test keys not restored
+  ansible.builtin.fail:
+    msg: "Test keys missing after restore — backup/restore roundtrip FAILED"
+  when: "'hello-from-verify' not in _post_restore.stdout"
+
+- name: Show restored values
+  ansible.builtin.debug:
+    msg: "Post-restore keys (should match pre-flush): {{ _post_restore.stdout_lines }}"
+
+# --- Cleanup ---
+
+- name: Delete test keys
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >-
+      docker exec -e REDISCLI_AUTH={{ redis_password }} redis
+      redis-cli DEL
+      {{ _test_prefix }}:str
+      {{ _test_prefix }}:num
+      {{ _test_prefix }}:ts
+  changed_when: true
+  no_log: "{{ redis_no_log }}"
+
+- name: Remove temp backup file
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ _temp_dump }}"
+    state: absent
+
+- name: Report roundtrip result
+  ansible.builtin.debug:
+    msg:
+      - "PASS: backup/restore roundtrip verified on {{ inventory_hostname }}"
+      - "Test keys written, flushed, restored, confirmed, and cleaned up."

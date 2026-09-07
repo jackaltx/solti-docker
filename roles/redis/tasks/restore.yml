@@ -1,0 +1,96 @@
+---
+# Redis restore from a dump.rdb produced by backup.yml.
+# Stops the container, replaces dump.rdb, restarts.
+#
+# Usage:
+#   ./svc-manage.sh -i inventory/hosts/dockarr.yml redis restore
+#   ./svc-manage.sh -i inventory/hosts/dockarr.yml redis restore \
+#       -e redis_restore_file=~/.solti-docker/backups/redis/redis-bot-test-2026-09-04-1200.rdb
+#
+# Variables:
+#   redis_backup_local_dir  - controller-side backup dir (default: ~/.solti-docker/backups/redis)
+#   redis_restore_file      - explicit controller-side path (default: latest in local dir)
+
+- name: Set restore facts
+  ansible.builtin.set_fact:
+    _local_dir: "{{ redis_backup_local_dir | default('~/.solti-docker/backups/redis') }}"
+    _staging_dir: "{{ install_root }}/Backups/redis"
+
+- name: Find available backups on controller
+  ansible.builtin.find:
+    paths: "{{ _local_dir }}"
+    patterns: "redis-*.rdb"
+  delegate_to: localhost
+  become: false
+  register: _found_backups
+  when: redis_restore_file is not defined
+
+- name: Fail if no backups found
+  ansible.builtin.fail:
+    msg: "No redis-*.rdb found in {{ _local_dir }} — run backup first or pass redis_restore_file"
+  when:
+    - redis_restore_file is not defined
+    - _found_backups.files | length == 0
+
+- name: Set restore source path
+  ansible.builtin.set_fact:
+    _restore_file: >-
+      {{ redis_restore_file | default(
+           (_found_backups.files | sort(attribute='mtime') | last).path
+         ) }}
+
+- name: Confirm restore source
+  ansible.builtin.debug:
+    msg: "Restoring from: {{ _restore_file }}"
+
+- name: Ensure staging directory exists on destination
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ _staging_dir }}"
+    state: directory
+    mode: "0700"
+    owner: "{{ install_root_owner }}"
+
+- name: Copy backup to destination host
+  become: "{{ docker_become }}"
+  ansible.builtin.copy:
+    src: "{{ _restore_file }}"
+    dest: "{{ _staging_dir }}/restore.rdb"
+    owner: "{{ install_root_owner }}"
+    mode: "0600"
+
+- name: Stop redis container
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker stop redis
+  changed_when: true
+
+- name: Copy dump.rdb into stopped container
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker cp {{ _staging_dir }}/restore.rdb redis:/data/dump.rdb
+  changed_when: true
+
+- name: Start redis container
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker start redis
+  changed_when: true
+
+- name: Wait for redis to accept connections
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker exec -e REDISCLI_AUTH={{ redis_password }} redis redis-cli PING
+  register: _ping
+  retries: 10
+  delay: 2
+  until: _ping.stdout == "PONG"
+  changed_when: false
+  no_log: "{{ redis_no_log }}"
+
+- name: Report restore result
+  ansible.builtin.debug:
+    msg:
+      - "Restored from: {{ _restore_file }}"
+      - "Redis is up and responding to PING"
+      - "Run verify: ./svc-manage.sh -i inventory/hosts/dockarr.yml redis verify"
