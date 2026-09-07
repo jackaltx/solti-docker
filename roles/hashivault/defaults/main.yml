@@ -97,6 +97,8 @@ vault_bot_roles:
     token_max_ttl: "4h"
     secret_id_ttl: "720h"
     secret_id_num_uses: 0
+    extra_read_paths:
+      - "hosts/mylab/anthropic"   # shared Anthropic key — already imported from LabSecrets.yml
 
 service_properties:
   name: "hashivault"

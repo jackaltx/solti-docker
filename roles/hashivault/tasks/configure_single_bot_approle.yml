@@ -19,6 +19,11 @@
       path "kv/data/hosts/{{ _bot_role.matrix_host }}/synapse/bots/{{ _bot_role.name }}" {
         capabilities = ["read"]
       }
+      {% for p in _bot_role.extra_read_paths | default([]) %}
+      path "kv/data/{{ p }}" {
+        capabilities = ["read"]
+      }
+      {% endfor %}
       EOF
   register: policy_write
   changed_when: policy_write.rc == 0
