@@ -2,6 +2,8 @@ namespace: jackaltx
 name: solti_docker
 version: 0.1.0
 readme: README.md
+authors:
+  - Jackaltx <jack@jackaltx.com>
 description: "Docker Compose service management using the SOLTI state-machine pattern"
 license:
   - MIT
