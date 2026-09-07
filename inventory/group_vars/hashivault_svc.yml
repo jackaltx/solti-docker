@@ -1,2 +1,17 @@
 ---
 hashivault_host: "vault"
+
+# Per-bot AppRole roles — site-specific, no credentials here.
+# Credentials (role-id, secret-id) are written to ~/.secrets/vault-secrets/ on the controller.
+# See roles/hashivault/tasks/configure_bot_approle.yml for the policy template.
+vault_bot_roles:
+  - name: "card-capture-bot"
+    bot_host: "bot-test"
+    matrix_host: "matrix-web"
+    token_ttl: "2h"
+    token_max_ttl: "4h"
+    secret_id_ttl: "720h"
+    secret_id_num_uses: 0
+    extra_read_paths:
+      - "infrastructure/mylab/anthropic"
+      - "infrastructure/matrix-web/synapse/bots/*"

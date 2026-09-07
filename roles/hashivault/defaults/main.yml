@@ -95,17 +95,7 @@ vault_policies:
 #   token_max_ttl: hard cap on token lifetime
 #   secret_id_ttl: how long the secret-id is valid before needing rotation
 #   secret_id_num_uses: 0 = unlimited (safe for restartable services)
-vault_bot_roles:
-  - name: "card-capture-bot"
-    bot_host: "bot-test"
-    matrix_host: "matrix-web"
-    token_ttl: "2h"
-    token_max_ttl: "4h"
-    secret_id_ttl: "720h"
-    secret_id_num_uses: 0
-    extra_read_paths:
-      - "infrastructure/mylab/anthropic"           # shared Anthropic key — already imported from LabSecrets.yml
-      - "infrastructure/matrix-web/synapse/bots/*" # Matrix bot passwords for this host
+vault_bot_roles: []
 
 service_properties:
   name: "hashivault"
