@@ -10,13 +10,13 @@
         -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }} \
         -e VAULT_TOKEN={{ vault_token }} \
         hashivault vault policy write {{ _bot_role.name }}-bot - <<'EOF'
-      path "kv/data/hosts/{{ _bot_role.bot_host }}/{{ _bot_role.name }}/*" {
+      path "kv/data/runtime/{{ _bot_role.bot_host }}/{{ _bot_role.name }}/*" {
         capabilities = ["read"]
       }
-      path "kv/metadata/hosts/{{ _bot_role.bot_host }}/{{ _bot_role.name }}/*" {
+      path "kv/metadata/runtime/{{ _bot_role.bot_host }}/{{ _bot_role.name }}/*" {
         capabilities = ["read", "list"]
       }
-      path "kv/data/hosts/{{ _bot_role.matrix_host }}/synapse/bots/{{ _bot_role.name }}" {
+      path "kv/data/infrastructure/{{ _bot_role.matrix_host }}/synapse/bots/{{ _bot_role.name }}" {
         capabilities = ["read"]
       }
       {% for p in _bot_role.extra_read_paths | default([]) %}

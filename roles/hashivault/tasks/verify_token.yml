@@ -1,6 +1,6 @@
 ---
 # Behavioral verification of scoped tokens against a canary secret.
-# Canary path: kv/hosts/ansible-verify/token-canary
+# Canary path: kv/infrastructure/ansible-verify/token-canary
 # Admin token: must read + write. Service token: must read, must NOT write or delete.
 
 - name: Resolve policy token file paths
@@ -54,7 +54,7 @@
       -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
       -e VAULT_TOKEN={{ admin_token }}
       hashivault
-      vault kv put kv/hosts/ansible-verify/token-canary value={{ canary_value }}
+      vault kv put kv/infrastructure/ansible-verify/token-canary value={{ canary_value }}
   register: admin_write_result
   changed_when: true
   no_log: "{{ vault_no_log }}"
@@ -72,7 +72,7 @@
       -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
       -e VAULT_TOKEN={{ admin_token }}
       hashivault
-      vault kv get -format=json kv/hosts/ansible-verify/token-canary
+      vault kv get -format=json kv/infrastructure/ansible-verify/token-canary
   register: admin_read_result
   no_log: "{{ vault_no_log }}"
 
@@ -91,7 +91,7 @@
       -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
       -e VAULT_TOKEN={{ service_token }}
       hashivault
-      vault kv get -format=json kv/hosts/ansible-verify/token-canary
+      vault kv get -format=json kv/infrastructure/ansible-verify/token-canary
   register: service_read_result
   no_log: "{{ vault_no_log }}"
 
@@ -110,7 +110,7 @@
       -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
       -e VAULT_TOKEN={{ service_token }}
       hashivault
-      vault kv put kv/hosts/ansible-verify/token-canary value=readonly-attempt
+      vault kv put kv/infrastructure/ansible-verify/token-canary value=readonly-attempt
   register: service_write_result
   failed_when: false
   changed_when: false
@@ -129,7 +129,7 @@
       -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
       -e VAULT_TOKEN={{ service_token }}
       hashivault
-      vault kv metadata delete kv/hosts/ansible-verify/token-canary
+      vault kv metadata delete kv/infrastructure/ansible-verify/token-canary
   register: service_delete_result
   failed_when: false
   changed_when: false
@@ -150,7 +150,7 @@
       -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
       -e VAULT_TOKEN={{ admin_token }}
       hashivault
-      vault kv metadata delete kv/hosts/ansible-verify/token-canary
+      vault kv metadata delete kv/infrastructure/ansible-verify/token-canary
   changed_when: true
   no_log: "{{ vault_no_log }}"
 

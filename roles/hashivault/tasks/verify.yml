@@ -76,7 +76,7 @@
           -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
           -e VAULT_TOKEN={{ vault_token }}
           hashivault
-          vault kv put kv/hosts/ansible-verify/ansible-verify
+          vault kv put kv/infrastructure/ansible-verify/ansible-verify
           test_key=vault-verify-ok
           round_trip=confirmed
       register: verify_write
@@ -91,7 +91,7 @@
           -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
           -e VAULT_TOKEN={{ vault_token }}
           hashivault
-          vault kv get -format=json kv/hosts/ansible-verify/ansible-verify
+          vault kv get -format=json kv/infrastructure/ansible-verify/ansible-verify
       register: verify_read
       changed_when: false
       no_log: "{{ vault_no_log }}"
@@ -112,7 +112,7 @@
           -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
           -e VAULT_TOKEN={{ vault_token }}
           hashivault
-          vault kv metadata delete kv/hosts/ansible-verify/ansible-verify
+          vault kv metadata delete kv/infrastructure/ansible-verify/ansible-verify
       changed_when: true
       no_log: "{{ vault_no_log }}"
 

@@ -7,7 +7,7 @@
 
 - name: "{{ _bot.name }} — check Vault for existing credentials"
   ansible.builtin.uri:
-    url: "{{ lookup('env', 'VAULT_ADDR') }}/v1/kv/data/hosts/{{ inventory_hostname }}/{{ _bot.name }}/rustfs"
+    url: "{{ lookup('env', 'VAULT_ADDR') }}/v1/kv/data/runtime/{{ inventory_hostname }}/{{ _bot.name }}/rustfs"
     headers:
       X-Vault-Token: "{{ lookup('env', 'VAULT_TOKEN') }}"
     status_code: [200, 404]
@@ -79,7 +79,7 @@
 
 - name: "{{ _bot.name }} — write credentials to Vault"
   ansible.builtin.uri:
-    url: "{{ lookup('env', 'VAULT_ADDR') }}/v1/kv/data/hosts/{{ inventory_hostname }}/{{ _bot.name }}/rustfs"
+    url: "{{ lookup('env', 'VAULT_ADDR') }}/v1/kv/data/runtime/{{ inventory_hostname }}/{{ _bot.name }}/rustfs"
     method: POST
     headers:
       X-Vault-Token: "{{ lookup('env', 'VAULT_WRITE_TOKEN') | default(lookup('env', 'VAULT_TOKEN'), true) }}"

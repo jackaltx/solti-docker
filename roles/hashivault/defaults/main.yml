@@ -62,10 +62,16 @@ vault_policies:
     token_file: "{{ vault_keys_output_dir }}/{{ inventory_hostname }}-vault-importer-token.txt"
     token_display_name: "agent-importer"
     rules: |
-      path "kv/data/hosts/*" {
+      path "kv/data/infrastructure/*" {
         capabilities = ["create", "read", "update"]
       }
-      path "kv/metadata/hosts/*" {
+      path "kv/metadata/infrastructure/*" {
+        capabilities = ["read", "list", "delete"]
+      }
+      path "kv/data/runtime/*" {
+        capabilities = ["create", "read", "update"]
+      }
+      path "kv/metadata/runtime/*" {
         capabilities = ["read", "list", "delete"]
       }
   - name: "readonly"
@@ -98,7 +104,7 @@ vault_bot_roles:
     secret_id_ttl: "720h"
     secret_id_num_uses: 0
     extra_read_paths:
-      - "hosts/mylab/anthropic"   # shared Anthropic key — already imported from LabSecrets.yml
+      - "infrastructure/mylab/anthropic"   # shared Anthropic key — already imported from LabSecrets.yml
 
 service_properties:
   name: "hashivault"

@@ -17,26 +17,26 @@ WRITTEN=0
 {% for host_item in vault_secrets | dict2items %}
 {% for svc_item in host_item.value | dict2items %}
 # {{ host_item.key }}/{{ svc_item.key }}
-if $VEXEC vault kv get "kv/hosts/{{ host_item.key }}/{{ svc_item.key }}" >/dev/null 2>&1; then
+if $VEXEC vault kv get "kv/infrastructure/{{ host_item.key }}/{{ svc_item.key }}" >/dev/null 2>&1; then
   if [ "$OVERWRITE" = "true" ]; then
-    $VEXEC vault kv put "kv/hosts/{{ host_item.key }}/{{ svc_item.key }}" \
+    $VEXEC vault kv put "kv/infrastructure/{{ host_item.key }}/{{ svc_item.key }}" \
 {% for key, value in svc_item.value.items() %}
       {{ key }}={{ value | string | quote }} \
 {% endfor %}
       >/dev/null
-    echo "OVERWRITE kv/hosts/{{ host_item.key }}/{{ svc_item.key }}"
+    echo "OVERWRITE kv/infrastructure/{{ host_item.key }}/{{ svc_item.key }}"
     WRITTEN=$((WRITTEN+1))
   else
-    echo "CONFLICT  kv/hosts/{{ host_item.key }}/{{ svc_item.key }}: already exists (pass -e vault_overwrite=true to overwrite)"
+    echo "CONFLICT  kv/infrastructure/{{ host_item.key }}/{{ svc_item.key }}: already exists (pass -e vault_overwrite=true to overwrite)"
     ERRORS=$((ERRORS+1))
   fi
 else
-  $VEXEC vault kv put "kv/hosts/{{ host_item.key }}/{{ svc_item.key }}" \
+  $VEXEC vault kv put "kv/infrastructure/{{ host_item.key }}/{{ svc_item.key }}" \
 {% for key, value in svc_item.value.items() %}
     {{ key }}={{ value | string | quote }} \
 {% endfor %}
     >/dev/null
-  echo "WRITE     kv/hosts/{{ host_item.key }}/{{ svc_item.key }}"
+  echo "WRITE     kv/infrastructure/{{ host_item.key }}/{{ svc_item.key }}"
   WRITTEN=$((WRITTEN+1))
 fi
 
