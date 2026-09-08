@@ -14,3 +14,7 @@ mongodb_bot_users:
     database: second_brain
     roles:
       - readWrite
+  - name: salty-bot
+    database: second_brain
+    roles:
+      - readWrite
