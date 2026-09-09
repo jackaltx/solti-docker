@@ -1,5 +1,5 @@
 ---
-traefik_acme_email: "admin@example.com"
+traefik_acme_email: "{{ lookup('env', 'TRAEFIK_ACME_EMAIL') }}"
 traefik_log_level: "WARN"
 # Credentials from HashiVault — requires VAULT_ADDR and VAULT_TOKEN env vars
 # Path: kv/infrastructure/<inventory_hostname>/traefik → linode_token
