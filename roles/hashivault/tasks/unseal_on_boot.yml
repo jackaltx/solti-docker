@@ -1,0 +1,77 @@
+---
+# Deploy a systemd service that automatically unseals Vault after host reboot.
+#
+# The unseal keys are extracted from the controller's keys file and stored on
+# the target host at vault_unseal_keys_dest (root-owned, mode 0400). A shell
+# script and systemd service are deployed that wait for the Vault container and
+# unseal it automatically on every boot.
+#
+# Security trade-off: unseal keys live on the target host. Anyone with root
+# access to the host can read them. Acceptable for home lab; use KMS auto-unseal
+# for production.
+#
+# Usage:
+#   ./svc-manage.sh -i inventory/hosts hashivault unseal_on_boot
+
+- name: Load unseal keys from controller
+  delegate_to: localhost
+  become: false
+  ansible.builtin.slurp:
+    src: "{{ vault_keys_file }}"
+  register: _encoded_keys
+  no_log: "{{ vault_no_log }}"
+
+- name: Parse unseal keys
+  ansible.builtin.set_fact:
+    _unseal_key_data: "{{ _encoded_keys.content | b64decode }}"
+  no_log: "{{ vault_no_log }}"
+
+- name: Deploy unseal keys to host
+  become: true
+  ansible.builtin.copy:
+    content: "{{ _unseal_key_data }}"
+    dest: "{{ vault_unseal_keys_dest }}"
+    owner: root
+    group: root
+    mode: "0400"
+  no_log: "{{ vault_no_log }}"
+
+- name: Deploy vault-unseal script
+  become: true
+  ansible.builtin.template:
+    src: vault-unseal.sh.j2
+    dest: /usr/local/bin/vault-unseal.sh
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Deploy vault-unseal systemd service
+  become: true
+  ansible.builtin.template:
+    src: vault-unseal.service.j2
+    dest: /etc/systemd/system/vault-unseal.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: _service_file
+
+- name: Reload systemd if service file changed
+  become: true
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: _service_file.changed
+
+- name: Enable vault-unseal service
+  become: true
+  ansible.builtin.systemd:
+    name: vault-unseal.service
+    enabled: true
+    state: started
+
+- name: Report
+  ansible.builtin.debug:
+    msg:
+      - "vault-unseal service deployed and enabled"
+      - "Keys file: {{ vault_unseal_keys_dest }} (root:root 0400)"
+      - "Script: /usr/local/bin/vault-unseal.sh"
+      - "Service: vault-unseal.service (enabled, runs on every boot after docker.service)"

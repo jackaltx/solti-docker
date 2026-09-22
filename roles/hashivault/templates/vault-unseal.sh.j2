@@ -1,0 +1,70 @@
+#!/bin/bash
+# Deployed by Ansible — hashivault/unseal_on_boot
+# Waits for Vault container, checks seal status, unseals if needed.
+
+VAULT_CONTAINER="{{ service_properties.container_names[0] }}"
+VAULT_ADDR="http://127.0.0.1:{{ hashivault_api_port }}"
+KEYS_FILE="{{ vault_unseal_keys_dest }}"
+THRESHOLD={{ vault_key_threshold | default(3) }}
+LOG_TAG="vault-unseal"
+
+log() { logger -t "${LOG_TAG}" "$1"; echo "$1"; }
+
+# Wait up to 60s for the container to be running
+for i in $(seq 1 30); do
+    if docker inspect --format='{{"{{"}}{{".State.Running"}}{{"}}"}}' "${VAULT_CONTAINER}" 2>/dev/null | grep -q true; then
+        break
+    fi
+    log "Waiting for ${VAULT_CONTAINER} container (attempt ${i}/30)..."
+    sleep 2
+done
+
+if ! docker inspect --format='{{"{{"}}{{".State.Running"}}{{"}}"}}' "${VAULT_CONTAINER}" 2>/dev/null | grep -q true; then
+    log "ERROR: ${VAULT_CONTAINER} container not running after 60s — aborting"
+    exit 1
+fi
+
+# Wait up to 30s for Vault API to respond
+for i in $(seq 1 15); do
+    STATUS_CODE=$(docker exec -e VAULT_ADDR="${VAULT_ADDR}" "${VAULT_CONTAINER}" \
+        vault status -format=json 2>/dev/null | python3 -c \
+        "import sys,json; d=json.load(sys.stdin); print('sealed' if d.get('sealed') else 'unsealed')" 2>/dev/null)
+    [ -n "${STATUS_CODE}" ] && break
+    sleep 2
+done
+
+if [ -z "${STATUS_CODE}" ]; then
+    log "ERROR: Vault API not responding after 30s — aborting"
+    exit 1
+fi
+
+if [ "${STATUS_CODE}" = "unsealed" ]; then
+    log "Vault is already unsealed — nothing to do"
+    exit 0
+fi
+
+log "Vault is sealed — unsealing with ${THRESHOLD} key(s)"
+
+if [ ! -f "${KEYS_FILE}" ]; then
+    log "ERROR: Keys file ${KEYS_FILE} not found — aborting"
+    exit 1
+fi
+
+mapfile -t KEYS < <(python3 -c \
+    "import json; d=json.load(open('${KEYS_FILE}')); [print(k) for k in d['unseal_keys_b64'][:${THRESHOLD}]]")
+
+for key in "${KEYS[@]}"; do
+    docker exec -e VAULT_ADDR="${VAULT_ADDR}" "${VAULT_CONTAINER}" \
+        vault operator unseal "${key}" > /dev/null 2>&1
+done
+
+FINAL=$(docker exec -e VAULT_ADDR="${VAULT_ADDR}" "${VAULT_CONTAINER}" \
+    vault status -format=json 2>/dev/null | python3 -c \
+    "import sys,json; d=json.load(sys.stdin); print('sealed' if d.get('sealed') else 'unsealed')" 2>/dev/null)
+
+if [ "${FINAL}" = "unsealed" ]; then
+    log "Vault unsealed successfully"
+else
+    log "ERROR: Vault still sealed after applying keys"
+    exit 1
+fi

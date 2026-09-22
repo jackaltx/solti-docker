@@ -35,6 +35,7 @@ vault_keys_output_dir: "{{ lookup('env', 'HOME') }}/.secrets/vault-secrets"
 vault_keys_file: "{{ vault_keys_output_dir }}/{{ inventory_hostname }}-vault-keys.json"
 vault_unseal_now: true
 vault_keys_backup: true
+vault_unseal_keys_dest: "/root/.vault-unseal-keys.json"
 
 # Auth
 vault_enable_userpass: true

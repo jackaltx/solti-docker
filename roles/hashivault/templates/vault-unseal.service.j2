@@ -1,0 +1,22 @@
+[Unit]
+Description=HashiVault Auto-Unseal
+Documentation=https://developer.hashicorp.com/vault/docs
+After=network-online.target docker.service
+Wants=network-online.target
+# Restart if Vault gets re-sealed (e.g. container restart)
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/vault-unseal.sh
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=vault-unseal
+# Retry on failure (covers race with Docker container startup)
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
