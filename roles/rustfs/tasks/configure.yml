@@ -28,9 +28,27 @@
     state: directory
     mode: "0700"
 
+- name: Get latest mc release info from GitHub
+  ansible.builtin.uri:
+    url: "https://api.github.com/repos/minio/mc/releases/latest"
+    return_content: true
+    headers:
+      Accept: "application/vnd.github+json"
+  register: _mc_release
+  delegate_to: localhost
+  become: false
+
+- name: Set mc download URL from GitHub release
+  ansible.builtin.set_fact:
+    _mc_url: "{{ _mc_release.json.assets
+      | selectattr('name', 'search', 'linux-amd64')
+      | rejectattr('name', 'search', '\\.asc$|\\.sha|sbom')
+      | map(attribute='browser_download_url')
+      | first }}"
+
 - name: Download MinIO mc binary
   ansible.builtin.get_url:
-    url: "https://dl.min.io/client/mc/release/linux-amd64/mc"
+    url: "{{ _mc_url }}"
     dest: "{{ _mc }}"
     mode: "0755"
     force: false
