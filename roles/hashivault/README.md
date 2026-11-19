@@ -190,7 +190,7 @@ kv/runtime/bot-test/card-capture/rustfs  → {access_key: ..., secret_key: ...}
 Drop a `.yml` file in `tasks/`. It becomes callable immediately:
 
 ```bash
-./svc-manage.sh -i inventory/dockarr.yml hashivault <your_task>
+./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault <your_task>
 ```
 
 No changes to `main.yml`, `svc-manage.sh`, or any other file required.

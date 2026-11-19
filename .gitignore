@@ -4,7 +4,10 @@ logs/
 *.retry
 .env
 .envrc
-inventory/group_vars/*.local.yml
+# All real group_vars live in inventory/hosts/group_vars/ (private)
+# Public inventory/group_vars/ has only *.example files
+inventory/group_vars/*.yml
+!inventory/group_vars/*.example
 inventory/hosts/
 __pycache__/
 *.pyc
