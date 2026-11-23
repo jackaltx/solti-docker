@@ -64,9 +64,21 @@ This evaluates false on dockarr (same user, no escalation) and true on TrueNAS
 
 All `docker compose` calls use `become: "{{ docker_become }}"`.
 
-### 2. Secrets Flow
+### 2. Secrets Flow — LabSecrets.yml Rule
 
-No ansible-vault, no HashiVault.
+**Every write to `kv/infrastructure/*` must have a matching entry in `~/.secrets/LabSecrets.yml`
+in the same session.** LabSecrets.yml is the only source the hashivault `import` task uses to
+re-seed Vault after a rebuild. A secret that exists only in Vault is unrecoverable if Vault is
+re-initialized. Structure must be 2-level to match the import template:
+
+```yaml
+<host>:
+  <service_name>:         # becomes kv/infrastructure/<host>/<service_name>
+    field1: "value"
+    field2: "value"
+```
+
+**Docker services** (env-var secrets not stored in Vault) follow a separate flow:
 
 1. Export credentials in shell: `export REDIS_PASSWORD=...`
 2. `group_vars/redis_svc.yml` captures them: `redis_password: "{{ lookup('env', 'REDIS_PASSWORD') }}"`
