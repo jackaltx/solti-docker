@@ -4,8 +4,9 @@ logs/
 *.retry
 .env
 .envrc
-# All real group_vars live in inventory/hosts/group_vars/ (private)
-# Public inventory/group_vars/ has only *.example files
+# Private inventory — nested private git repo (*-inventory on Gitea + GitHub)
+# Real group_vars live in inventory/hosts/group_vars/
+# inventory/group_vars/ holds only *.example public templates
 inventory/group_vars/*.yml
 !inventory/group_vars/*.example
 inventory/hosts/
