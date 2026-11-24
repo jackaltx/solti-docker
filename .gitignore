@@ -9,7 +9,7 @@ logs/
 # inventory/group_vars/ holds only *.example public templates
 inventory/group_vars/*.yml
 !inventory/group_vars/*.example
-inventory/hosts/
+inventory/hosts
 __pycache__/
 *.pyc
 .pytest_cache/
