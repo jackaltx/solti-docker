@@ -13,3 +13,6 @@ inventory/hosts
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Developer architecture notes — stay local, not shipped
+CLAUDE.md
