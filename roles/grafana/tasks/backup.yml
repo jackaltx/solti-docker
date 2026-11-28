@@ -21,7 +21,7 @@
     _stack_dir: "{{ service_properties.stack_dir }}"
 
 - name: Ensure backup directory exists
-  become: "{{ docker_become }}"
+  become: true
   ansible.builtin.file:
     path: "{{ _backup_dir }}"
     state: directory
@@ -39,6 +39,7 @@
   ansible.builtin.command:
     cmd: >-
       tar czf {{ _backup_dir }}/{{ _backup_file }}
+      --exclude='{{ _stack_dir | basename }}/data/unified-search/bleve'
       -C {{ _stack_dir | dirname }}
       {{ _stack_dir | basename }}
   changed_when: true
