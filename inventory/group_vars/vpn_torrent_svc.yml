@@ -1,5 +1,0 @@
----
-# Credentials from HashiVault — requires VAULT_ADDR and VAULT_TOKEN env vars
-# Path: kv/infrastructure/<inventory_hostname>/vpn_torrent → openvpn_user, openvpn_password
-vpn_torrent_vpn_user: "{{ lookup('community.hashi_vault.hashi_vault', 'kv/data/infrastructure/' + inventory_hostname + '/vpn_torrent', auth_method='token', token=lookup('env', 'VAULT_TOKEN'), url=lookup('env', 'VAULT_ADDR')).openvpn_user }}"
-vpn_torrent_vpn_password: "{{ lookup('community.hashi_vault.hashi_vault', 'kv/data/infrastructure/' + inventory_hostname + '/vpn_torrent', auth_method='token', token=lookup('env', 'VAULT_TOKEN'), url=lookup('env', 'VAULT_ADDR')).openvpn_password }}"

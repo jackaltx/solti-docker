@@ -1,0 +1,24 @@
+---
+# inventory/group_vars/hashivault_svc.yml — per-bot AppRole configuration
+# This is a SANITIZED EXAMPLE. Real file lives in the private inventory repo (inventory/hosts/).
+#
+# vault_bot_roles defines the AppRole policy for each bot. The role name matches the
+# bot's service name. bot_host / matrix_host must match inventory hostnames.
+# extra_read_paths scopes each bot to only the Vault KV paths it needs.
+#
+# No credentials here — role-id/secret-id are written to ~/.secrets/vault-secrets/
+# by configure_bot_approle. See roles/hashivault/tasks/configure_bot_approle.yml.
+
+hashivault_host: "vault"
+
+vault_bot_roles:
+  - name: "my-bot"
+    bot_host: "myhost"           # inventory_hostname where bot runs
+    matrix_host: "matrix-host"  # inventory_hostname of Matrix server
+    token_ttl: "2h"
+    token_max_ttl: "4h"
+    secret_id_ttl: "720h"
+    secret_id_num_uses: 0
+    extra_read_paths:
+      - "infrastructure/mylab/anthropic"
+      - "infrastructure/matrix-host/synapse/bots/my-bot-localpart"

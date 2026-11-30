@@ -1,4 +1,8 @@
 ---
+# inventory/group_vars/all.yml — global defaults for solti-docker
+# Copy to inventory/hosts/group_vars/all.yml and adjust for your site.
+# Real file lives in the private inventory repo (inventory/hosts/).
+
 domain: "{{ lookup('env', 'LAB_TLD') | default('example.com', true) }}"
 mylab_nolog: true
 

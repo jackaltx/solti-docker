@@ -1,5 +1,0 @@
----
-# Credentials from HashiVault — requires VAULT_ADDR and VAULT_TOKEN env vars
-# Path: kv/infrastructure/<inventory_hostname>/grafana → admin_user, admin_password
-grafana_admin_user: "{{ lookup('community.hashi_vault.hashi_vault', 'kv/data/infrastructure/' + inventory_hostname + '/grafana', auth_method='token', token=lookup('env', 'VAULT_TOKEN'), url=lookup('env', 'VAULT_ADDR')).admin_user }}"
-grafana_admin_password: "{{ lookup('community.hashi_vault.hashi_vault', 'kv/data/infrastructure/' + inventory_hostname + '/grafana', auth_method='token', token=lookup('env', 'VAULT_TOKEN'), url=lookup('env', 'VAULT_ADDR')).admin_password }}"

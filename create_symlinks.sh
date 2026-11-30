@@ -4,4 +4,4 @@
 mkdir -p ~/.ansible/collections/ansible_collections/jackaltx/
 
 # Create the symlink
-ln -sf "$(pwd)" ~/.ansible/collections/ansible_collections/jackaltx/solti_docker
+ln -s "$(pwd)" ~/.ansible/collections/ansible_collections/jackaltx/solti_docker

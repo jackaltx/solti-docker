@@ -1,5 +1,0 @@
----
-# Credentials from HashiVault — requires VAULT_ADDR and VAULT_TOKEN env vars
-# Path: kv/infrastructure/<inventory_hostname>/arcane → encryption_key, jwt_secret
-arcane_encryption_key: "{{ lookup('community.hashi_vault.hashi_vault', 'kv/data/infrastructure/' + inventory_hostname + '/arcane', auth_method='token', token=lookup('env', 'VAULT_TOKEN'), url=lookup('env', 'VAULT_ADDR')).encryption_key }}"
-arcane_jwt_secret: "{{ lookup('community.hashi_vault.hashi_vault', 'kv/data/infrastructure/' + inventory_hostname + '/arcane', auth_method='token', token=lookup('env', 'VAULT_TOKEN'), url=lookup('env', 'VAULT_ADDR')).jwt_secret }}"

@@ -4,8 +4,15 @@ logs/
 *.retry
 .env
 .envrc
-inventory/group_vars/*.local.yml
-inventory/hosts/
+# Private inventory — nested private git repo (*-inventory on Gitea + GitHub)
+# Real group_vars live in inventory/hosts/group_vars/
+# inventory/group_vars/ holds only *.example public templates
+inventory/group_vars/*.yml
+!inventory/group_vars/*.example
+inventory/hosts
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Developer architecture notes — stay local, not shipped
+CLAUDE.md
