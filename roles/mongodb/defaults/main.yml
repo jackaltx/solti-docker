@@ -18,7 +18,9 @@ mongodb_root_password: "{{ lookup('env', 'MONGODB_ROOT_PASSWORD') }}"
 # Per-bot scoped users — override in group_vars/mongodb_svc.yml
 mongodb_bot_users: []
 
-mongodb_enable_gui: true
+# mongo-express is off by default: the template is broken on 1.x (see README Gotchas)
+# and the UI runs with no auth and full admin rights
+mongodb_enable_gui: false
 mongodb_express_host: "mongo-express"
 
 # Optional host port binding — empty string disables host exposure

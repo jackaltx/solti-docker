@@ -62,7 +62,7 @@ export MONGODB_ROOT_PASSWORD=yourpassword
 | `mongodb_freeze` | `false` | Skip image pull on deploy |
 | `mongodb_root_user` | env `MONGODB_ROOT_USER` | Admin username |
 | `mongodb_root_password` | env `MONGODB_ROOT_PASSWORD` | Admin password (required) |
-| `mongodb_enable_gui` | `true` | Deploy mongo-express UI |
+| `mongodb_enable_gui` | `false` | Deploy mongo-express UI (broken on 1.x, see Gotchas) |
 | `mongodb_express_host` | `mongo-express` | Traefik subdomain for mongo-express |
 | `mongodb_host_port` | `""` | Host port binding — empty disables host exposure |
 
@@ -83,7 +83,17 @@ from other containers on the `backend_storage` Docker network. This is intention
 is root-owned (e.g. after a manual docker run), MongoDB will fail to start. Fix:
 `sudo chown -R 999:999 ~/Docker/Stacks/mongodb/`
 
-**Vault wiring pending**: Unlike redis and rustfs, mongodb credentials are not yet pulled from
-Vault — they are still read from shell env vars. Wiring follows the same pattern as redis:
-add a `kv/hosts/<host>/mongodb` entry in LabSecrets.yml, import to Vault, then update
-`group_vars/mongodb_svc.yml` to use the `community.hashi_vault` lookup.
+**mongo-express is broken on 1.x and insecure — disabled by default**: the template sets
+`ME_CONFIG_MONGODB_SERVER=mongodb`, which mongo-express 1.x ignores. It falls back to the
+image default `ME_CONFIG_MONGODB_URL=mongodb://mongo:27017`, can't resolve `mongo`, and
+loops on `Name does not resolve`. The same template also runs the UI with
+`ME_CONFIG_BASICAUTH=false` + `ENABLE_ADMIN=true` behind Traefik, which gives unauthenticated
+root access to MongoDB. A mongo-express crash loop also took down bot-test's host networking
+(2026-09). To revive it, set `ME_CONFIG_MONGODB_URL` with URL-encoded credentials and
+`?authSource=admin`, enable basic auth from Vault, and pin the image tag.
+
+**Credentials from Vault**: the private inventory's `group_vars/mongodb_svc.yml` reads
+`root_user`/`root_password` from `kv/infrastructure/<host>/mongodb` using the
+`community.hashi_vault` lookup. That needs `hvac` on the controller, so activate the solti venv
+(`source ../solti-venv/bin/activate`) and `source ~/.secrets/LabProvision` before you deploy.
+Running it from the system Python fails at "Validate required secrets".
