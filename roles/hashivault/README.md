@@ -102,6 +102,43 @@ VAULT_OVERWRITE=true LAB_SECRETS=~/.secrets/LabSecrets.yml \
 ./svc-manage.sh -i inventory/dockarr.yml hashivault verify
 ```
 
+### Backup, Restore, Verify Restore
+
+Tested 2026-12-03: dockarr → TrueNAS `vault-true`, 54/54 secrets identical; backup outage ~5s, restore + verify ~12s.
+
+```bash
+# Backup (file storage: stops Vault for a few seconds, tars data/, restarts, unseals, confirms).
+# Writes vault-filedata-<ts>.tar.gz + .manifest.json (structure + value hashes, never values).
+./svc-manage.sh -i inventory/hosts/dockarr.yml -h dockarr hashivault backup \
+    -e hashivault_backup_dir=/mnt/backups/hashivault -e hashivault_backup_fetch=true
+#   fetch=true also copies both files to the controller (~/vault-backups/)
+
+# Restore the newest ~/vault-backups/ archive into another host's (deployed, empty) Vault.
+# Source host comes from the manifest → unseals with <source>-vault-keys.json, then runs verify_restore.
+./svc-manage.sh -i inventory/hosts/truenas.yml -h truenas hashivault restore
+./svc-manage.sh ... hashivault restore -e hashivault_restore_file=~/vault-backups/vault-filedata-<ts>.tar.gz
+./svc-manage.sh ... hashivault restore -e hashivault_restore_replace=true   # refresh: old data/ → data.replaced-<ts>/
+
+# Verify alone (compares against the manifest; fails on any difference)
+./svc-manage.sh ... hashivault verify_restore -e hashivault_restore_manifest=~/vault-backups/<name>.manifest.json \
+    -e _snapshot_token_file=~/.secrets/vault-secrets/<source>-vault-admin-token.txt
+```
+
+- `restore` refuses a non-empty `data/` (unless `replace=true`) and refuses more than one host per run.
+- A restored Vault is a **full copy**: same secrets, tokens, policies and unseal keys as the source.
+  Treat it as read-only; writes to it are lost on the next refresh.
+- Raft storage still uses `_backup_raft.yml` (online snapshot); `restore.yml` is file-storage only.
+- Comparison logic: `files/vault_snap.py` (also `solti-dev/bin/vault-snap.py` for ad-hoc use).
+
+**Isolated / laptop copy** (no Traefik, localhost only) — inventory for that host:
+
+```yaml
+hashivault_traefik: false
+hashivault_networks: []
+hashivault_publish: "127.0.0.1:8200"
+docker_host_macos: true        # macOS + OrbStack
+```
+
 ## Loading Tokens
 
 ```bash
@@ -202,5 +239,6 @@ any operational, diagnostic, or maintenance action that isn't a state change.
 | Host | Role | Status |
 |------|------|--------|
 | dockarr | Primary | Live |
-| truenas | HA failover | Future sprint |
+| truenas (`vault-true`) | Restore-test target (recovery, not failover); stopped + empty between tests | Tested 2026-12-03 |
+| laptop (travel) | Read-only local copy, refreshed by backup → restore | Planned |
 | firefly/podma | Podman/RHEL effort | Deferred |

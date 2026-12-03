@@ -1,7 +1,11 @@
 # Ansible managed — do not edit directly
+{% if hashivault_networks | length > 0 %}
 networks:
-  backend_storage:
+{% for net in hashivault_networks %}
+  {{ net }}:
     external: true
+{% endfor %}
+{% endif %}
 
 services:
   hashivault:
@@ -10,14 +14,23 @@ services:
     restart: unless-stopped
     cap_add:
       - IPC_LOCK
+{% if hashivault_networks | length > 0 %}
     networks:
-      - backend_storage
+{% for net in hashivault_networks %}
+      - {{ net }}
+{% endfor %}
+{% endif %}
+{% if hashivault_publish %}
+    ports:
+      - "{{ hashivault_publish }}:{{ hashivault_api_port }}"
+{% endif %}
     command: server
     volumes:
       - /etc/localtime:/etc/localtime:ro
       - {{ service_properties.stack_dir }}/config:/vault/config
       - {{ service_properties.stack_dir }}/data:/vault/data
       - {{ service_properties.stack_dir }}/logs:/vault/logs
+{% if hashivault_traefik %}
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=backend_storage"
@@ -25,3 +38,4 @@ services:
       - "traefik.http.routers.hashivault.entrypoints=websecure"
       - "traefik.http.routers.hashivault.tls.certresolver=letsencrypt"
       - "traefik.http.services.hashivault.loadbalancer.server.port={{ hashivault_api_port }}"
+{% endif %}

@@ -1,0 +1,79 @@
+---
+# Verify a restored Vault against the manifest backup.yml wrote beside the archive.
+# Compares version, mounts, auth methods, policies, AppRole roles, userpass users, and every kv
+# secret's versions + value hash. Never prints values. Fails if anything differs or can't be checked.
+# Called by restore.yml; can also run alone:
+#   ./svc-manage.sh ... hashivault verify_restore -e hashivault_restore_manifest=~/vault-backups/<name>.manifest.json \
+#       -e _snapshot_token_file=~/.secrets/vault-secrets/<source>-vault-admin-token.txt
+
+- name: Require a manifest
+  ansible.builtin.assert:
+    that: hashivault_restore_manifest is defined and hashivault_restore_manifest | length > 0
+    fail_msg: "Set -e hashivault_restore_manifest=<controller path to .manifest.json>"
+
+- name: Check Vault seal status
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker exec -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }} hashivault vault status -format=json
+  register: _vr_status
+  changed_when: false
+  failed_when: _vr_status.rc not in [0, 2]
+
+- name: Assert initialized and unsealed
+  ansible.builtin.assert:
+    that:
+      - (_vr_status.stdout | from_json).initialized
+      - not (_vr_status.stdout | from_json).sealed
+    fail_msg: "Restored Vault is not initialized/unsealed: {{ _vr_status.stdout }}"
+
+- name: Snapshot restored Vault
+  ansible.builtin.include_tasks: _snapshot.yml
+  vars:
+    _snapshot_label: "{{ inventory_hostname }} after restore"
+
+- name: Compare with manifest on controller
+  delegate_to: localhost
+  become: false
+  block:
+    - name: Create temp dir for comparison
+      ansible.builtin.tempfile:
+        state: directory
+      register: _vr_tmp
+
+    - name: Write restored snapshot
+      ansible.builtin.copy:
+        content: "{{ _vault_snapshot | to_json }}"
+        dest: "{{ _vr_tmp.path }}/restored.json"
+        mode: "0600"
+
+    - name: Copy compare script
+      ansible.builtin.copy:
+        src: vault_snap.py
+        dest: "{{ _vr_tmp.path }}/vault_snap.py"
+        mode: "0700"
+
+    - name: Diff manifest vs restored
+      ansible.builtin.command:
+        cmd: >-
+          python3 {{ _vr_tmp.path }}/vault_snap.py diff
+          {{ hashivault_restore_manifest | expanduser }} {{ _vr_tmp.path }}/restored.json
+      register: _vr_diff
+      changed_when: false
+      failed_when: false
+
+  always:
+    - name: Remove temp dir
+      ansible.builtin.file:
+        path: "{{ _vr_tmp.path }}"
+        state: absent
+      when: _vr_tmp.path is defined
+
+- name: Report comparison
+  ansible.builtin.debug:
+    msg: "{{ _vr_diff.stdout_lines + (_vr_diff.stderr_lines | default([])) }}"
+
+- name: Assert restore matches manifest
+  ansible.builtin.assert:
+    that: _vr_diff.rc == 0
+    fail_msg: "Restored Vault does NOT match the manifest (see comparison above)"
+    success_msg: "Restore verified: matches manifest"

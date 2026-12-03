@@ -1,0 +1,140 @@
+---
+# File-storage backup (called by backup.yml). Vault's file backend has no online snapshot,
+# so the container is stopped while data/ is archived. Typical outage: ~5-10 seconds.
+# Produces, in the backup dir:
+#   vault-filedata-<ts>.tar.gz            data/ (encrypted by Vault's barrier; useless without unseal keys)
+#   vault-filedata-<ts>.manifest.json     structure + value hashes taken just before the stop (no values)
+
+- name: Set backup facts
+  ansible.builtin.set_fact:
+    _backup_dir: "{{ hashivault_backup_dir | default(install_root + '/Backups/hashivault') }}"
+    _backup_base: "vault-filedata-{{ now(fmt='%Y-%m-%d-%H%M%S') }}"
+
+- name: Check Vault is running and unsealed before backup
+  ansible.builtin.include_tasks: unseal.yml
+
+- name: Fail if Vault is still sealed
+  ansible.builtin.fail:
+    msg: "Vault on {{ inventory_hostname }} is sealed; not backing up"
+  when: (final_status.stdout | default(vault_status.stdout) | from_json).sealed
+
+- name: Snapshot structure before backup (manifest)
+  ansible.builtin.include_tasks: _snapshot.yml
+  vars:
+    _snapshot_label: "{{ inventory_hostname }} before backup"
+
+- name: Ensure backup directory exists
+  become: "{{ docker_become }}"
+  ansible.builtin.file:
+    path: "{{ _backup_dir }}"
+    state: directory
+    mode: "0700"
+    owner: "{{ install_root_owner }}"
+
+- name: Stop, archive, restart
+  block:
+    - name: Stop Vault
+      become: "{{ docker_become }}"
+      ansible.builtin.command:
+        cmd: docker stop -t 30 hashivault
+      changed_when: true
+
+    - name: Archive data directory
+      become: "{{ docker_become or not (docker_host_macos | default(false)) }}"
+      ansible.builtin.command:
+        cmd: tar -C {{ service_properties.stack_dir }} -czf {{ _backup_dir }}/{{ _backup_base }}.tar.gz data
+      changed_when: true
+
+  always:
+    - name: Start Vault (always, even if the archive failed)
+      become: "{{ docker_become }}"
+      ansible.builtin.command:
+        cmd: docker start hashivault
+      changed_when: true
+
+- name: Wait for Vault API after restart
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker exec -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }} hashivault vault status -format=json
+  register: _post_status
+  until: _post_status.rc in [0, 2]
+  retries: 15
+  delay: 2
+  changed_when: false
+  failed_when: false
+
+- name: Unseal after restart
+  ansible.builtin.include_tasks: unseal.yml
+
+- name: Confirm Vault is unsealed after backup
+  ansible.builtin.assert:
+    that: not (final_status.stdout | default(vault_status.stdout) | from_json).sealed
+    fail_msg: "Vault on {{ inventory_hostname }} is STILL SEALED after backup; unseal it now"
+
+- name: Write manifest beside the archive
+  become: "{{ docker_become or not (docker_host_macos | default(false)) }}"
+  ansible.builtin.copy:
+    content: "{{ _vault_snapshot | combine({'source_host': inventory_hostname, 'backup': _backup_base}) | to_nice_json }}"
+    dest: "{{ _backup_dir }}/{{ _backup_base }}.manifest.json"
+    mode: "0600"
+    owner: "{{ install_root_owner }}"
+
+- name: Set archive ownership and mode
+  become: "{{ docker_become or not (docker_host_macos | default(false)) }}"
+  ansible.builtin.file:
+    path: "{{ _backup_dir }}/{{ _backup_base }}.tar.gz"
+    mode: "0600"
+    owner: "{{ install_root_owner }}"
+
+- name: Fetch backup to controller
+  when: hashivault_backup_fetch | bool
+  block:
+    - name: Ensure controller fetch dir exists
+      delegate_to: localhost
+      become: false
+      ansible.builtin.file:
+        path: "{{ hashivault_backup_fetch_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Fetch archive and manifest
+      become: "{{ docker_become or not (docker_host_macos | default(false)) }}"
+      ansible.builtin.fetch:
+        src: "{{ _backup_dir }}/{{ _backup_base }}{{ item }}"
+        dest: "{{ hashivault_backup_fetch_dir }}/"
+        flat: true
+      loop: [".tar.gz", ".manifest.json"]
+
+    - name: Restrict fetched files
+      delegate_to: localhost
+      become: false
+      ansible.builtin.file:
+        path: "{{ hashivault_backup_fetch_dir }}/{{ _backup_base }}{{ item }}"
+        mode: "0600"
+      loop: [".tar.gz", ".manifest.json"]
+
+- name: Find old file backups to prune
+  become: "{{ docker_become or not (docker_host_macos | default(false)) }}"
+  ansible.builtin.find:
+    paths: "{{ _backup_dir }}"
+    patterns: "vault-filedata-*"
+    age: "{{ hashivault_backup_retain_days }}d"
+    age_stamp: mtime
+  register: _old_backups
+
+- name: Remove old file backups
+  become: "{{ docker_become or not (docker_host_macos | default(false)) }}"
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ _old_backups.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+
+- name: Report backup result
+  ansible.builtin.debug:
+    msg:
+      - "Backup: {{ _backup_dir }}/{{ _backup_base }}.tar.gz (+ .manifest.json)"
+      - "Secrets in manifest: {{ _vault_snapshot.kv.values() | map('length') | sum }}"
+      - "{{ ('Fetched to ' ~ hashivault_backup_fetch_dir) if hashivault_backup_fetch | bool else 'Not fetched (hashivault_backup_fetch=false)' }}"
+      - "Pruned {{ _old_backups.files | length }} backup file(s) older than {{ hashivault_backup_retain_days }} days"

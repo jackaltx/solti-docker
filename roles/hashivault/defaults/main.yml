@@ -8,6 +8,22 @@ hashivault_host: "vault"
 hashivault_api_port: 8200
 hashivault_cluster_port: 8201
 
+# Exposure. Defaults = behind Traefik on backend_storage, no host port (dockarr, TrueNAS).
+# Isolated / laptop clone: hashivault_traefik: false, hashivault_networks: [],
+#   hashivault_publish: "127.0.0.1:8200"  (reachable only from that machine)
+hashivault_traefik: true
+hashivault_networks: ["backend_storage"]
+hashivault_publish: ""
+
+# Backup / restore (file storage: backup.yml tars data/; raft: snapshot)
+# hashivault_backup_dir: "{{ install_root }}/Backups/hashivault"   # on the Vault host
+hashivault_backup_retain_days: 30
+hashivault_backup_fetch: false          # true = also copy tarball + manifest to the controller
+hashivault_backup_fetch_dir: "{{ lookup('env', 'HOME') }}/vault-backups"
+# restore.yml: hashivault_restore_file = controller path to a vault-filedata-*.tar.gz
+#   (default: newest in hashivault_backup_fetch_dir). Its .manifest.json must sit beside it.
+hashivault_restore_replace: false       # true = move existing data/ aside (kept) instead of refusing
+
 # Vault config
 vault_enable_ui: true
 vault_enable_tls: false
