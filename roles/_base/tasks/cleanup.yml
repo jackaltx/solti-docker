@@ -18,7 +18,7 @@
     state: absent
 
 - name: Remove service stack data directory
-  become: true
+  become: "{{ not (docker_host_macos | default(false)) }}"
   ansible.builtin.file:
     path: "{{ service_properties.stack_dir }}"
     state: absent

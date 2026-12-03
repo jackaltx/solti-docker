@@ -64,6 +64,14 @@ all:
           # service_puid: "568"
           # service_pgid: "568"
 
+          # ── Host config — macOS + OrbStack (uncomment and replace above) ──
+          # ansible_connection: local        # when the Mac is the controller
+          # docker_become: false
+          # docker_host_macos: true
+          # install_root: "/Users/youruser/Docker"   # under /Users = auto-shared
+          # install_root_owner: "youruser"
+          # install_root_group: "staff"      # macOS has no per-user group
+
           # ── Service hostnames — only include what this host runs ───────────
           traefik_host: "docker"
           traefik_bind_ip: "192.168.x.x"

@@ -10,6 +10,14 @@ install_root_group: "{{ ansible_user }}"
 # Set true in group_vars/truenas.yml — docker commands need sudo there
 docker_become: false
 
+# Set true for a macOS host running OrbStack (or Docker Desktop).
+# Effects: tasks that normally sudo run without it, and chowns to fixed
+# container UIDs (grafana 472, hashivault 100, rustfs 10001, service_puid
+# on restore) are skipped — OrbStack's /Users share lets containers write
+# to files owned by the Mac user regardless of the container's UID.
+# Also set install_root_group: staff on macOS (no per-user group there).
+docker_host_macos: false
+
 # Shared network name — traefik creates this; services reference it as external
 service_network: "backend_storage"
 

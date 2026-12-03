@@ -1,7 +1,7 @@
 ---
 # dockhand runs as install_root_owner — chown stack dir so it can write its database
 - name: Set dockhand stack dir ownership
-  become: true
+  become: "{{ not (docker_host_macos | default(false)) }}"
   ansible.builtin.file:
     path: "{{ service_properties.stack_dir }}"
     owner: "{{ install_root_owner }}"
