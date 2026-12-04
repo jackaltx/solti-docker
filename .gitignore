@@ -16,3 +16,4 @@ __pycache__/
 
 # Developer architecture notes — stay local, not shipped
 CLAUDE.md
+.ansible/

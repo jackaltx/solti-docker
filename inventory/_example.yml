@@ -71,6 +71,8 @@ all:
           # install_root: "/Users/youruser/Docker"   # under /Users = auto-shared
           # install_root_owner: "youruser"
           # install_root_group: "staff"      # macOS has no per-user group
+          # docker_ingress: orbstack         # no Traefik: http://<svc_host>.local via OrbStack
+          #                                  # (also: ports → 127.0.0.1:<port>; default traefik)
 
           # ── Service hostnames — only include what this host runs ───────────
           traefik_host: "docker"

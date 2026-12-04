@@ -9,11 +9,12 @@ hashivault_api_port: 8200
 hashivault_cluster_port: 8201
 
 # Exposure. Defaults = behind Traefik on backend_storage, no host port (dockarr, TrueNAS).
-# Isolated / laptop clone: hashivault_traefik: false, hashivault_networks: [],
-#   hashivault_publish: "127.0.0.1:8200"  (reachable only from that machine)
-hashivault_traefik: true
-hashivault_networks: ["backend_storage"]
-hashivault_publish: ""
+# Derived from docker_ingress (traefik | orbstack | ports); each can still be overridden.
+# Laptop clone: docker_ingress: ports → 127.0.0.1:8200 (reachable only from that machine)
+hashivault_ingress: "{{ docker_ingress | default('traefik') }}"
+hashivault_traefik: "{{ hashivault_ingress == 'traefik' }}"
+hashivault_networks: "{{ ['backend_storage'] if hashivault_ingress == 'traefik' else [] }}"
+hashivault_publish: "{{ '127.0.0.1:' ~ hashivault_api_port if hashivault_ingress == 'ports' else '' }}"
 
 # Backup / restore (file storage: backup.yml tars data/; raft: snapshot)
 # hashivault_backup_dir: "{{ install_root }}/Backups/hashivault"   # on the Vault host

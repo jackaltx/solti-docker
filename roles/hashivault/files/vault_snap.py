@@ -5,6 +5,16 @@ usage: vault_snap.py snap <addr> <outfile|->     (token from VAULT_TOKEN; "-" = 
        vault_snap.py diff <a.json> <b.json>
 
 Shipped with the hashivault role (backup.yml / verify_restore.yml); also at solti-dev bin/vault-snap.py.
+
+Sensitivity (for disclosure decisions):
+  Code    - NOT sensitive. Generic; no hosts, tokens or lab specifics. Safe to publish.
+  Input   - SENSITIVE. VAULT_TOKEN (admin-level read). The <addr> reveals a hostname.
+  Output  - MILDLY SENSITIVE. Manifests contain no secret values, but they do contain:
+            * every KV path, policy name, AppRole role and userpass user (a map of the lab)
+            * unsalted SHA-256 of each secret's data: not reversible, but allows offline
+              guess-checking of weak/low-entropy secrets
+            Keep manifests 0600 and out of public repos, like the backup archives they describe.
+            Possible hardening: HMAC the hashes with a key from the vault keys file.
 """
 import hashlib, json, os, ssl, sys, urllib.request, urllib.error
 

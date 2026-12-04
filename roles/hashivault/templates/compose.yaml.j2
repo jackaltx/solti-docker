@@ -30,7 +30,7 @@ services:
       - {{ service_properties.stack_dir }}/config:/vault/config
       - {{ service_properties.stack_dir }}/data:/vault/data
       - {{ service_properties.stack_dir }}/logs:/vault/logs
-{% if hashivault_traefik %}
+{% if hashivault_traefik | bool %}
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=backend_storage"

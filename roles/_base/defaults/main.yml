@@ -18,6 +18,14 @@ docker_become: false
 # Also set install_root_group: staff on macOS (no per-user group there).
 docker_host_macos: false
 
+# How services are reached on this host (set per host in inventory):
+#   traefik  — external backend_storage network + traefik.* labels (dockarr, truenas)
+#   orbstack — no network; OrbStack serves http://<svc_host>.local and <container>.orb.local
+#   ports    — no network; ports published as <svc>_publish (e.g. "127.0.0.1:8000")
+# Roles read it as `docker_ingress | default('traefik')`: _base defaults are not loaded
+# when roles include _base task files, so this line documents the var, it doesn't set it.
+docker_ingress: traefik
+
 # Shared network name — traefik creates this; services reference it as external
 service_network: "backend_storage"
 

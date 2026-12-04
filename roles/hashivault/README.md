@@ -133,11 +133,12 @@ Tested 2026-12-03: dockarr → TrueNAS `vault-true`, 54/54 secrets identical; ba
 **Isolated / laptop copy** (no Traefik, localhost only) — inventory for that host:
 
 ```yaml
-hashivault_traefik: false
-hashivault_networks: []
-hashivault_publish: "127.0.0.1:8200"
+docker_ingress: ports          # → 127.0.0.1:8200, no Traefik, no backend_storage
 docker_host_macos: true        # macOS + OrbStack
 ```
+
+`docker_ingress: orbstack` also works (`http://hashivault.orb.local`). The derived vars
+`hashivault_traefik` / `hashivault_networks` / `hashivault_publish` can still be set directly.
 
 ## Loading Tokens
 
