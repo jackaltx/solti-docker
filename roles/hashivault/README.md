@@ -105,6 +105,7 @@ VAULT_OVERWRITE=true LAB_SECRETS=~/.secrets/LabSecrets.yml \
 ### Backup, Restore, Verify Restore
 
 Tested 2026-12-03: dockarr → TrueNAS `vault-true`, 54/54 secrets identical; backup outage ~5s, restore + verify ~12s.
+Tested 2026-12-04: dockarr → MacBook `vault-travel` (OrbStack), 54/54 identical; plain `unseal` after a restart also tested.
 
 ```bash
 # Backup (file storage: stops Vault for a few seconds, tars data/, restarts, unseals, confirms).
@@ -114,7 +115,7 @@ Tested 2026-12-03: dockarr → TrueNAS `vault-true`, 54/54 secrets identical; ba
 #   fetch=true also copies both files to the controller (~/vault-backups/)
 
 # Restore the newest ~/vault-backups/ archive into another host's (deployed, empty) Vault.
-# Source host comes from the manifest → unseals with <source>-vault-keys.json, then runs verify_restore.
+# Source host comes from the manifest → unseals with {vault_unseal_keys_dir}/<source>-vault-keys.json, then runs verify_restore.
 ./svc-manage.sh -i inventory/hosts/truenas.yml -h truenas hashivault restore
 ./svc-manage.sh ... hashivault restore -e hashivault_restore_file=~/vault-backups/vault-filedata-<ts>.tar.gz
 ./svc-manage.sh ... hashivault restore -e hashivault_restore_replace=true   # refresh: old data/ → data.replaced-<ts>/
@@ -139,6 +140,26 @@ docker_host_macos: true        # macOS + OrbStack
 
 `docker_ingress: orbstack` also works (`http://hashivault.orb.local`). The derived vars
 `hashivault_traefik` / `hashivault_networks` / `hashivault_publish` can still be set directly.
+
+**Travel copy on the MacBook (`vault-travel`)** — an inventory alias for jackbook15 (one machine,
+two names: `jackbook15` runs the dev services, `vault-travel` runs Vault), so the travel Vault has
+its own identity and can move to a remote box by changing `ansible_host`. Refresh = the same
+three steps every time (Mac awake: `caffeinate -dimsu -t 3600`):
+
+```bash
+./svc-manage.sh -i inventory/hosts/jackbook15.yml -h vault-travel hashivault deploy     # first time only
+./svc-manage.sh -i inventory/hosts/dockarr.yml -h dockarr hashivault backup -e hashivault_backup_fetch=true
+./svc-manage.sh -i inventory/hosts/jackbook15.yml -h vault-travel hashivault restore    # add -e hashivault_restore_replace=true to refresh
+```
+
+- **Unsealing.** A restored clone is sealed with the *source's* keys, so the inventory sets
+  `vault_keys_file: "{{ vault_unseal_keys_dir }}/dockarr-vault-keys.json"` (TrueNAS too). The clone
+  seals on every container restart (Mac reboot, OrbStack quit, redeploy; sleep does not); unseal
+  with `hashivault unseal` from a controller holding the keys. At home that's firefly; travelling,
+  the Mac itself, with the keys USB mounted and `VAULT_UNSEAL_KEYS_DIR` exported.
+- Never run `unseal_on_boot` on the travel copy: it writes the keys onto the Vault host.
+- Use it with `export LAB_VAULT=travel && source ~/.secrets/LabProvision`; UI at
+  `http://127.0.0.1:8200/ui` with dockarr's admin token. Read-only by convention.
 
 ## Loading Tokens
 
@@ -241,5 +262,5 @@ any operational, diagnostic, or maintenance action that isn't a state change.
 |------|------|--------|
 | dockarr | Primary | Live |
 | truenas (`vault-true`) | Restore-test target (recovery, not failover); stopped + empty between tests | Tested 2026-12-03 |
-| laptop (travel) | Read-only local copy, refreshed by backup → restore | Planned |
+| jackbook15 (`vault-travel`) | Read-only travel copy on the MacBook, refreshed by backup → restore | Tested 2026-12-04 |
 | firefly/podma | Podman/RHEL effort | Deferred |
