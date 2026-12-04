@@ -5,6 +5,11 @@
     name: grafana
   register: grafana_info
 
+- name: Assert grafana container exists
+  ansible.builtin.assert:
+    that: grafana_info.exists
+    fail_msg: "grafana container not found (not deployed, or removed)"
+
 - name: Assert grafana is running and stable
   ansible.builtin.assert:
     that:

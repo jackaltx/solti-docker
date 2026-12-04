@@ -5,6 +5,11 @@
     name: redis
   register: redis_info
 
+- name: Assert redis container exists
+  ansible.builtin.assert:
+    that: redis_info.exists
+    fail_msg: "redis container not found (not deployed, or removed)"
+
 - name: Assert redis is running
   ansible.builtin.assert:
     that: redis_info.container.State.Status == 'running'

@@ -5,6 +5,11 @@
     name: homarr
   register: homarr_info
 
+- name: Assert homarr container exists
+  ansible.builtin.assert:
+    that: homarr_info.exists
+    fail_msg: "homarr container not found (not deployed, or removed)"
+
 - name: Assert homarr is running
   ansible.builtin.assert:
     that: homarr_info.container.State.Status == 'running'

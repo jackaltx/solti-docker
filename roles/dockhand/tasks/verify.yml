@@ -5,6 +5,11 @@
     name: dockhand
   register: dockhand_info
 
+- name: Assert dockhand container exists
+  ansible.builtin.assert:
+    that: dockhand_info.exists
+    fail_msg: "dockhand container not found (not deployed, or removed)"
+
 - name: Assert dockhand is running
   ansible.builtin.assert:
     that: dockhand_info.container.State.Status == 'running'

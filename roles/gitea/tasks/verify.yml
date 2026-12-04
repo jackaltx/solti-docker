@@ -5,6 +5,11 @@
     name: gitea
   register: gitea_info
 
+- name: Assert gitea container exists
+  ansible.builtin.assert:
+    that: gitea_info.exists
+    fail_msg: "gitea container not found (not deployed, or removed)"
+
 - name: Assert gitea is running
   ansible.builtin.assert:
     that: gitea_info.container.State.Status == 'running'
