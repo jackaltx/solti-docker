@@ -149,6 +149,12 @@ prompt_user() {
 
 probe_sudo() {
     local target="$1"
+    # Host opted out of sudo (e.g. macOS: everything runs as the user) — don't probe or prompt.
+    if ansible-inventory -i "${INVENTORY}" --host "${target}" 2>/dev/null \
+        | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("ansible_become") is False else 1)'; then
+        echo "ansible_become: false on ${target} — running without sudo" >&2
+        return 0
+    fi
     echo "Probing sudo on ${target}..." >&2
     if ansible -i "${INVENTORY}" "${target}" -m shell -a "sudo -n true" &>/dev/null; then
         echo "NOPASSWD — no password needed" >&2
