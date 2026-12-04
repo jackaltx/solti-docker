@@ -48,8 +48,12 @@ vault_overwrite: "{{ lookup('env', 'VAULT_OVERWRITE') | default(false) | bool }}
 # Init / unseal
 vault_key_shares: 5
 vault_key_threshold: 3
-vault_keys_output_dir: "{{ lookup('env', 'HOME') }}/.secrets/vault-secrets"
-vault_keys_file: "{{ vault_keys_output_dir }}/{{ inventory_hostname }}-vault-keys.json"
+vault_keys_output_dir: "{{ lookup('env', 'HOME') }}/.secrets/vault-secrets"   # tokens, AppRole ids
+# Unseal keys + root token are break-glass material, kept apart from the daily tokens
+# (offline: ~/.super-secrets now, an encrypted USB later). Per-controller via env var,
+# since the USB mount path differs by OS: export VAULT_UNSEAL_KEYS_DIR=/Volumes/<usb>/vault-secrets
+vault_unseal_keys_dir: "{{ lookup('env', 'VAULT_UNSEAL_KEYS_DIR') | default(lookup('env', 'HOME') ~ '/.super-secrets/vault-secrets', true) }}"
+vault_keys_file: "{{ vault_unseal_keys_dir }}/{{ inventory_hostname }}-vault-keys.json"
 vault_unseal_now: true
 vault_keys_backup: true
 vault_unseal_keys_dest: "/root/.vault-unseal-keys.json"

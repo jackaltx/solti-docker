@@ -43,7 +43,7 @@ All commands run from the `solti-docker/` directory. Use `-i inventory/<host>.ym
 
 # 2. Initialize (one-time — generates unseal keys and root token)
 ./svc-manage.sh -i inventory/dockarr.yml hashivault initialize
-#   → writes ~/.secrets/vault-secrets/dockarr-vault-keys.json
+#   → writes ~/.super-secrets/vault-secrets/dockarr-vault-keys.json   (vault_unseal_keys_dir)
 #   → writes ~/.secrets/vault-secrets/dockarr-vault-admin-credentials.txt
 
 # 3. Unseal (required after every container restart)
@@ -217,7 +217,7 @@ kv/runtime/bot-test/card-capture/rustfs  → {access_key: ..., secret_key: ...}
 | `tasks/verify.yml` | Health check + KV round-trip test |
 | `tasks/import.yml` | Read YAML secrets → write to Vault KV |
 | `templates/vault-import.sh.j2` | Bash script generated at import time |
-| `~/.secrets/vault-secrets/<host>-vault-keys.json` | Unseal keys + root token |
+| `~/.super-secrets/vault-secrets/<host>-vault-keys.json` | Unseal keys + root token. Break-glass: `vault_unseal_keys_dir` (env `VAULT_UNSEAL_KEYS_DIR`, e.g. an encrypted USB), kept apart from the daily tokens |
 | `~/.secrets/vault-secrets/<host>-vault-service-token.txt` | Readonly token + accessor (deploy agents) |
 | `~/.secrets/vault-secrets/<host>-vault-importer-token.txt` | Importer token + accessor (import agents) |
 | `~/.secrets/vault-secrets/<host>-vault-admin-token.txt` | Admin token + accessor (human only) |

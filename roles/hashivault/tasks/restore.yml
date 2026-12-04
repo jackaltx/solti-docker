@@ -14,7 +14,7 @@
 #   - The hashivault container must already exist (deploy first). It is left running and unsealed.
 #
 # The source host comes from the manifest (source_host); restore then unseals with the SOURCE's keys
-# ({vault_keys_output_dir}/<source>-vault-keys.json) and checks with the SOURCE's admin token.
+# ({vault_unseal_keys_dir}/<source>-vault-keys.json) and checks with the SOURCE's admin token.
 # Override: -e vault_keys_file=/path/to/keys.json (extra vars win), -e hashivault_restore_source=<host>.
 
 - name: Refuse to restore into more than one Vault per run
@@ -81,7 +81,7 @@
 
 - name: Use the source Vault's unseal keys and admin token
   ansible.builtin.set_fact:
-    vault_keys_file: "{{ vault_keys_output_dir }}/{{ _restore_source }}-vault-keys.json"
+    vault_keys_file: "{{ vault_unseal_keys_dir }}/{{ _restore_source }}-vault-keys.json"
     _snapshot_token_file: "{{ vault_keys_output_dir }}/{{ _restore_source }}-vault-admin-token.txt"
 
 - name: Check hashivault container exists
