@@ -155,6 +155,15 @@ probe_sudo() {
         echo "ansible_become: false on ${target} — running without sudo" >&2
         return 0
     fi
+    # A --become-password-file in the extra args wins: adding --ask-become-pass
+    # as well makes ansible-playbook refuse to run (docs/Fix-manage-svc.md).
+    local a
+    for a in "${EXTRA_ARGS[@]}"; do
+        if [[ "$a" == --become-password-file* || "$a" == --become-pass-file* ]]; then
+            echo "--become"
+            return
+        fi
+    done
     echo "Probing sudo on ${target}..." >&2
     if ansible -i "${INVENTORY}" "${target}" -m shell -a "sudo -n true" &>/dev/null; then
         echo "NOPASSWD — no password needed" >&2
