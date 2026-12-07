@@ -94,7 +94,7 @@ Re-running after a rustfs wipe will reuse existing Vault credentials and re-appl
 To expose on the host network (for services outside Docker):
 
 ```yaml
-# inventory/dockarr.yml — under the host entry
+# inventory/hosts/dockarr.yml — under the host entry
 rustfs_host_address: "192.168.x.x"
 ```
 

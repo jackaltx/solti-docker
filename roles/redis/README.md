@@ -82,7 +82,7 @@ To load credentials into Vault, use the importer token and run `hashivault impor
 To expose on a specific host IP (e.g. for services on other VLANs):
 
 ```yaml
-# inventory/dockarr.yml — under the host entry
+# inventory/hosts/dockarr.yml — under the host entry
 redis_host_address: "192.168.x.x"
 ```
 

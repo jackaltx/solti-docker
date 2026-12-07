@@ -41,5 +41,5 @@ The token lives in `/etc/default/telegraf` on the monitoring host as the `LOCALH
 ```bash
 export GRAFANA_ADMIN_USER=admin
 export GRAFANA_ADMIN_PASSWORD=yourpassword
-./svc-manage.sh -i inventory/dockarr.yml grafana deploy
+./svc-manage.sh -i inventory/hosts/dockarr.yml grafana deploy
 ```

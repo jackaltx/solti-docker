@@ -33,5 +33,5 @@ Deploys Homarr dashboard via Docker Compose with Traefik integration.
 
 ```bash
 export HOMARR_SECRET_KEY=yourkey
-./svc-manage.sh -i inventory/dockarr.yml homarr deploy
+./svc-manage.sh -i inventory/hosts/dockarr.yml homarr deploy
 ```

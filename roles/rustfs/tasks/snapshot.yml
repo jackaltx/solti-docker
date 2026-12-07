@@ -9,10 +9,10 @@
 #
 # Usage:
 #   # Snapshot all buckets
-#   ./svc-manage.sh -i inventory/dockarr.yml rustfs snapshot
+#   ./svc-manage.sh -i inventory/hosts/dockarr.yml rustfs snapshot
 #
 #   # Snapshot a specific bucket
-#   ./svc-manage.sh -i inventory/dockarr.yml rustfs snapshot -e rustfs_snapshot_bucket=card-captures
+#   ./svc-manage.sh -i inventory/hosts/dockarr.yml rustfs snapshot -e rustfs_snapshot_bucket=card-captures
 #
 # Variables:
 #   rustfs_snapshot_bucket  - bucket name to mirror, or "" for all buckets (default: "")

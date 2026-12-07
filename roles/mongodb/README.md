@@ -7,21 +7,21 @@ The MongoDB port is not exposed to the host by default — services connect via 
 
 ```bash
 # First time — create directories (one-time per host)
-./svc-manage.sh -i inventory/dockarr.yml mongodb prepare
+./svc-manage.sh -i inventory/hosts/dockarr.yml mongodb prepare
 
 # Deploy
 export MONGODB_ROOT_USER=jackaltx
 export MONGODB_ROOT_PASSWORD=yourpassword
-./svc-manage.sh -i inventory/dockarr.yml mongodb deploy
+./svc-manage.sh -i inventory/hosts/dockarr.yml mongodb deploy
 
 # Verify — container running + mongosh ping
-./svc-manage.sh -i inventory/dockarr.yml mongodb verify
+./svc-manage.sh -i inventory/hosts/dockarr.yml mongodb verify
 
 # Remove (preserves Stacks/ data)
-./svc-manage.sh -i inventory/dockarr.yml mongodb remove
+./svc-manage.sh -i inventory/hosts/dockarr.yml mongodb remove
 
 # Remove including all databases
-DELETE_DATA=true ./svc-manage.sh -i inventory/dockarr.yml mongodb remove
+DELETE_DATA=true ./svc-manage.sh -i inventory/hosts/dockarr.yml mongodb remove
 ```
 
 ## Access
@@ -69,7 +69,7 @@ export MONGODB_ROOT_PASSWORD=yourpassword
 To expose MongoDB on the host for external connections:
 
 ```yaml
-# inventory/dockarr.yml — under the host entry
+# inventory/hosts/dockarr.yml — under the host entry
 mongodb_host_port: "127.0.0.1:27017"
 ```
 

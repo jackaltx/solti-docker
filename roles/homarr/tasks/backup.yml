@@ -8,7 +8,7 @@
 #
 # Usage:
 #   ./svc-manage.sh homarr backup
-#   ./svc-manage.sh -i inventory/truenas.yml homarr backup
+#   ./svc-manage.sh -i inventory/hosts/truenas.yml homarr backup
 #
 # Variables:
 #   homarr_backup_dir         - destination on the host (default: {install_root}/Backups/homarr)
