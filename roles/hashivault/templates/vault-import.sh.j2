@@ -13,21 +13,41 @@ VEXEC="$DOCKER exec -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }} -e 
 OVERWRITE={{ 'true' if (vault_overwrite | default(false) | bool) else 'false' }}
 ERRORS=0
 WRITTEN=0
+SAME=0
+
+# Compare an existing Vault entry (JSON on stdin) with the desired data ($1, JSON).
+# Prints only key names, never values. Exit 0 = identical, 1 = differs.
+vault_same() {
+  python3 -c '
+import json, sys
+want = json.loads(sys.argv[1])
+have = json.load(sys.stdin)["data"]["data"]
+bad = sorted(k for k in want if str(have.get(k)) != str(want[k]))
+extra = sorted(k for k in have if k not in want)
+if bad or extra:
+    print("differs=%s vault_only=%s" % (",".join(bad) or "-", ",".join(extra) or "-"))
+    sys.exit(1)
+' "$1"
+}
 
 {% for host_item in vault_secrets | dict2items %}
 {% for svc_item in host_item.value | dict2items %}
 # {{ host_item.key }}/{{ svc_item.key }}
-if $VEXEC vault kv get "kv/infrastructure/{{ host_item.key }}/{{ svc_item.key }}" >/dev/null 2>&1; then
-  if [ "$OVERWRITE" = "true" ]; then
+WANT={{ svc_item.value | to_json | quote }}
+if CUR=$($VEXEC vault kv get -format=json "kv/infrastructure/{{ host_item.key }}/{{ svc_item.key }}" 2>/dev/null); then
+  if DETAIL=$(printf '%s' "$CUR" | vault_same "$WANT"); then
+    echo "SAME      kv/infrastructure/{{ host_item.key }}/{{ svc_item.key }}"
+    SAME=$((SAME+1))
+  elif [ "$OVERWRITE" = "true" ]; then
     $VEXEC vault kv put "kv/infrastructure/{{ host_item.key }}/{{ svc_item.key }}" \
 {% for key, value in svc_item.value.items() %}
       {{ key }}={{ value | string | quote }} \
 {% endfor %}
       >/dev/null
-    echo "OVERWRITE kv/infrastructure/{{ host_item.key }}/{{ svc_item.key }}"
+    echo "OVERWRITE kv/infrastructure/{{ host_item.key }}/{{ svc_item.key }}: ${DETAIL}"
     WRITTEN=$((WRITTEN+1))
   else
-    echo "CONFLICT  kv/infrastructure/{{ host_item.key }}/{{ svc_item.key }}: already exists (pass -e vault_overwrite=true to overwrite)"
+    echo "DIFF      kv/infrastructure/{{ host_item.key }}/{{ svc_item.key }}: ${DETAIL} (pass -e vault_overwrite=true to overwrite)"
     ERRORS=$((ERRORS+1))
   fi
 else
@@ -42,5 +62,5 @@ fi
 
 {% endfor %}
 {% endfor %}
-echo "Summary: ${WRITTEN} written, ${ERRORS} conflicts"
+echo "Summary: ${WRITTEN} written, ${SAME} unchanged, ${ERRORS} differ"
 [ "$ERRORS" -eq 0 ] || exit 1
