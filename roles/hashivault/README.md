@@ -155,8 +155,27 @@ three steps every time (Mac awake: `caffeinate -dimsu -t 3600`):
 - **Unsealing.** A restored clone is sealed with the *source's* keys, so the inventory sets
   `vault_keys_file: "{{ vault_unseal_keys_dir }}/dockarr-vault-keys.json"` (TrueNAS too). The clone
   seals on every container restart (Mac reboot, OrbStack quit, redeploy; sleep does not); unseal
-  with `hashivault unseal` from a controller holding the keys. At home that's firefly; travelling,
-  the Mac itself, with the keys USB mounted and `VAULT_UNSEAL_KEYS_DIR` exported.
+  with `hashivault unseal` from a controller holding the keys. The keys are read on the
+  **controller**, never copied to the Mac's Vault. Check first:
+  `curl -s http://127.0.0.1:8200/v1/sys/seal-status` (on the Mac).
+
+  *From firefly (at home)* — keys from `~/.super-secrets/vault-secrets` (the default), SSH to the Mac:
+
+  ```bash
+  ./svc-manage.sh -i inventory/hosts/jackbook15.yml -h vault-travel hashivault unseal
+  ```
+
+  *From the Mac itself (travelling)* — keys from the encrypted USB. The inventory's
+  `ansible_host: jackbook15.local` would make the Mac SSH to itself (fails: `Host key verification
+  failed`), so connect locally. Quote the USB path (macOS volume names often have spaces):
+
+  ```bash
+  export VAULT_UNSEAL_KEYS_DIR="/Volumes/<usb>/<folder>/vault-secrets"
+  ./svc-manage.sh -i inventory/hosts/jackbook15.yml -h vault-travel hashivault unseal -e ansible_connection=local
+  unset VAULT_UNSEAL_KEYS_DIR   # then eject the USB
+  ```
+
+  Last tested: firefly 2026-12-04; Mac from USB 2026-12-09.
 - Never run `unseal_on_boot` on the travel copy: it writes the keys onto the Vault host.
 - Use it with `export LAB_VAULT=travel && source ~/.secrets/LabProvision`; UI at
   `http://127.0.0.1:8200/ui` with dockarr's admin token. Read-only by convention.
