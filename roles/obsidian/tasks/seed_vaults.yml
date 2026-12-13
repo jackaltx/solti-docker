@@ -1,0 +1,124 @@
+---
+# Register vaults in obsidian.json so they open without the in-app folder
+# picker (the linuxserver image has no xdg-desktop-portal; "select a folder"
+# does nothing). Merges into an existing obsidian.json, keeping what the app
+# wrote. obsidian.json is only written while the container is stopped —
+# Obsidian rewrites it from memory on exit.
+#
+# Runs as part of deploy; also callable on its own:
+#   ./svc-manage.sh -h dockarr obsidian seed_vaults -e '{"obsidian_vaults": ["notes"]}'
+
+- name: Validate obsidian_vaults names
+  ansible.builtin.assert:
+    that:
+      - obsidian_vaults is sequence and obsidian_vaults is not string
+      - obsidian_vaults | select('search', '/|^\.') | list | length == 0
+    fail_msg: "obsidian_vaults must be a list of folder names (no '/', no leading '.')"
+
+- name: Seed Obsidian vaults
+  when: obsidian_vaults | length > 0
+  vars:
+    _file_become: "{{ docker_become or (install_root_owner != ansible_user) }}"
+    _obsidian_json: "{{ service_properties.stack_dir }}/config/.config/obsidian/obsidian.json"
+    _ctr_name: "{{ service_properties.container_names[0] }}"
+  block:
+    - name: Create vault directories
+      become: "{{ _file_become }}"
+      ansible.builtin.file:
+        path: "{{ service_properties.stack_dir }}/vaults/{{ vault_item }}"
+        state: directory
+        owner: "{{ service_puid }}"
+        group: "{{ service_pgid }}"
+        mode: "0755"
+      loop: "{{ obsidian_vaults }}"
+      loop_control:
+        loop_var: vault_item
+
+    - name: Ensure Obsidian config directory exists
+      become: "{{ _file_become }}"
+      ansible.builtin.file:
+        path: "{{ _obsidian_json | dirname }}"
+        state: directory
+        owner: "{{ service_puid }}"
+        group: "{{ service_pgid }}"
+        mode: "0755"
+
+    - name: Check for existing obsidian.json
+      become: "{{ _file_become }}"
+      ansible.builtin.stat:
+        path: "{{ _obsidian_json }}"
+      register: _obsidian_json_stat
+
+    - name: Read existing obsidian.json
+      become: "{{ _file_become }}"
+      ansible.builtin.slurp:
+        src: "{{ _obsidian_json }}"
+      register: _obsidian_json_raw
+      when: _obsidian_json_stat.stat.exists
+
+    - name: Work out which vaults are missing
+      ansible.builtin.set_fact:
+        _obsidian_current: "{{ _cur }}"
+        _obsidian_missing: "{{ obsidian_vaults | reject('in', _registered) | list }}"
+        _obsidian_any_open: "{{ _cur_vaults | selectattr('open', 'defined') | selectattr('open') | list | length > 0 }}"
+      vars:
+        _cur: "{{ (_obsidian_json_raw.content | b64decode | from_json) if _obsidian_json_stat.stat.exists else {} }}"
+        _cur_vaults: "{{ (_cur.vaults | default({})).values() | list }}"
+        # names of vaults already registered under the container mount
+        _registered: >-
+          {{ _cur_vaults | map(attribute='path')
+             | select('match', '^' ~ obsidian_vaults_mount ~ '/[^/]+$')
+             | map('basename') | list }}
+
+    - name: Register missing vaults (container stopped while writing)
+      when: _obsidian_missing | length > 0
+      block:
+        - name: Build new vault entries
+          ansible.builtin.set_fact:
+            _obsidian_added: >-
+              {{ _obsidian_added | default({}) | combine({
+                   (vault_item | hash('sha1'))[:16]: {
+                     'path': obsidian_vaults_mount ~ '/' ~ vault_item,
+                     'ts': (now().timestamp() * 1000) | int
+                   } | combine({'open': true} if (vault_item == _obsidian_missing[0]
+                                                  and not _obsidian_any_open) else {})
+                 }) }}
+          loop: "{{ _obsidian_missing }}"
+          loop_control:
+            loop_var: vault_item
+
+        - name: Check obsidian container
+          become: "{{ docker_become }}"
+          community.docker.docker_container_info:
+            name: "{{ _ctr_name }}"
+          register: _obsidian_ctr
+
+        - name: Stop obsidian before editing obsidian.json
+          become: "{{ docker_become }}"
+          ansible.builtin.command: "docker stop {{ _ctr_name }}"
+          when: _obsidian_ctr.exists and _obsidian_ctr.container.State.Running
+          changed_when: true
+
+        - name: Write obsidian.json
+          become: "{{ _file_become }}"
+          ansible.builtin.copy:
+            content: >-
+              {{ _obsidian_current | combine({'vaults':
+                   (_obsidian_current.vaults | default({})) | combine(_obsidian_added)})
+                 | to_nice_json }}
+            dest: "{{ _obsidian_json }}"
+            owner: "{{ service_puid }}"
+            group: "{{ service_pgid }}"
+            mode: "0644"
+
+        - name: Start obsidian again
+          become: "{{ docker_become }}"
+          ansible.builtin.command: "docker start {{ _ctr_name }}"
+          when: _obsidian_ctr.exists and _obsidian_ctr.container.State.Running
+          changed_when: true
+
+    - name: Report vault registration
+      ansible.builtin.debug:
+        msg: >-
+          {{ ('Registered: ' ~ (_obsidian_missing | join(', ')))
+             if _obsidian_missing | length > 0 else 'All vaults already registered' }}
