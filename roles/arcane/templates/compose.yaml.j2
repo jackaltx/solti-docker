@@ -11,6 +11,10 @@ services:
     networks:
       - backend_storage
     environment:
+      # Without PUID/PGID arcane runs as 65532 and chowns the mounted
+      # Projects/ and Stacks/ parents to it, which breaks _base prepare.
+      - PUID={{ service_puid }}
+      - PGID={{ service_pgid }}
       - UMASK=002
       - GIN_MODE=release
       - ENVIRONMENT=production

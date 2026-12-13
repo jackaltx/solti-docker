@@ -23,3 +23,13 @@
     path: "{{ service_properties.stack_dir }}"
     state: absent
   when: service_properties.delete_data | bool
+
+- name: Remove service images
+  become: "{{ docker_become }}"
+  community.docker.docker_image:
+    name: "{{ image_item }}"
+    state: absent
+  loop: "{{ service_properties.images | default([]) }}"
+  loop_control:
+    loop_var: image_item
+  when: service_properties.delete_images | default(false) | bool
