@@ -82,6 +82,9 @@
   changed_when:
     - kv_result.rc == 0
 
+- name: Raise token max lease TTL
+  ansible.builtin.include_tasks: tune_token_ttl.yml
+
 - name: Save admin credentials to controller
   delegate_to: localhost
   become: false

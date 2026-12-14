@@ -42,6 +42,9 @@ vault_import_file: "{{ lookup('env', 'LAB_SECRETS') }}"
 vault_overwrite: "{{ lookup('env', 'VAULT_OVERWRITE') | default(false) | bool }}"
 
 # Token rotation — TTL and file path live with the policy definition below
+# Hard cap on any token's TTL (token auth max_lease_ttl; Vault default 768h).
+# Must be >= the largest token_ttl below. Applied by configure / tune_token_ttl.
+vault_token_max_ttl: "2160h"
 
 # SMELL  hard cooded path for "vault_keys_output_dir".
 

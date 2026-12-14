@@ -86,6 +86,13 @@ How rotation works:
   role's Vault lookup failing. Check `token_status` before long sessions; the admin token is the
   one that blocks day-to-day work.
 - TTLs above Vault's token max TTL are capped by Vault; `token_status` shows what you actually got.
+  The cap is `vault_token_max_ttl` (default `2160h`; Vault's own default is 768h), set by
+  `configure` via `tune_token_ttl`. Raise it on a running Vault without re-running `configure`
+  (which would reset the admin user's password), then rotate so tokens pick it up:
+
+  ```bash
+  ./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault tune_token_ttl
+  ```
 
 #### Test all three tokens
 
@@ -285,6 +292,7 @@ kv/runtime/bot-test/card-capture/rustfs  → {access_key: ..., secret_key: ...}
 | `tasks/rotate_read_token.yml` | Rotate service (readonly) token — deploy agents |
 | `tasks/rotate_importer_token.yml` | Rotate importer token — import agents |
 | `tasks/rotate_admin_token.yml` | Rotate admin token — human operators only |
+| `tasks/tune_token_ttl.yml` | Token auth max lease TTL (`vault_token_max_ttl`); included by `configure`, idempotent |
 | `tasks/token_status.yml` | Display current token state (read-only) |
 | `tasks/verify_token.yml` | Canary behavioral test — confirms policy enforcement |
 | `tasks/verify.yml` | Health check + KV round-trip test |
