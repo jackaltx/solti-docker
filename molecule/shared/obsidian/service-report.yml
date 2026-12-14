@@ -33,7 +33,7 @@
 
       # {{ svc }} — {{ '✅ PASSED' if _r.status == 'PASSED' else '❌ ' ~ _r.status }}
 
-      [[{{ _run }}/run-summary|← Test run]] | [[{{ obsidian_link_prefix }}{{ svc }}-Service|All {{ svc }} tests]]
+      [[{{ _run }}/run-summary|← Test run]] | [[{{ obsidian_link_prefix }}{{ svc | capitalize }}-Service|All {{ svc }} tests]]
 
       - **Collection**: {{ obsidian_collection }}
       - **Platform**: {{ ansible_distribution }} {{ ansible_distribution_version }} ({{ inventory_hostname }})

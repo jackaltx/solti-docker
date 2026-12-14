@@ -57,14 +57,8 @@
         - name: Obsidian | setup
           ansible.builtin.include_tasks: obsidian/setup.yml
 
-        - name: Obsidian | service notes
-          ansible.builtin.include_tasks: obsidian/service-report.yml
-          loop: "{{ testing_services }}"
-          loop_control:
-            loop_var: svc
-
-        - name: Obsidian | run summary
-          ansible.builtin.include_tasks: obsidian/run-summary.yml
+        - name: Obsidian | notes + hub notes
+          ansible.builtin.include_tasks: obsidian/notes.yml
 
     - name: Fail if any service failed verify
       ansible.builtin.fail:
