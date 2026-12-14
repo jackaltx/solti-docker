@@ -1,6 +1,8 @@
 ---
-# Verify: each selected service's own tasks/verify.yml (the same one `svc-manage.sh <svc> verify`
-# runs), then an HTTP check from the host itself, then a summary line per service.
+# Verify: every selected service is checked even when an earlier one fails, so reports
+# (Obsidian notes, next) can record FAILED as well as PASSED; the run fails at the end.
+# Per service (tasks/verify-service.yml): the role's tasks/verify.yml — the same one
+# `svc-manage.sh <svc> verify` runs — then an HTTP check on the host.
 - name: Verify
   hosts: all
   become: false
@@ -10,35 +12,35 @@
       ansible.builtin.include_vars:
         file: "{{ project_root }}/molecule/vars/services.yml"
 
-    - name: Role verify
-      ansible.builtin.include_role:
-        name: "{{ test_services[svc].role }}"
-        tasks_from: verify
-      loop: "{{ testing_services }}"
-      loop_control:
-        loop_var: svc
+    - name: Start with no results
+      ansible.builtin.set_fact:
+        verify_results: {}
 
-    # 200 for web UIs; Vault's /sys/health answers 200 only when initialized + unsealed + active
-    - name: HTTP check on the host
-      ansible.builtin.uri:
-        url: "{{ test_services[svc].http }}"
-        status_code: 200
-      register: http_check
-      retries: 6
-      delay: 5
-      until: http_check.status == 200
+    - name: Verify each service
+      ansible.builtin.include_tasks: tasks/verify-service.yml
       loop: "{{ testing_services }}"
       loop_control:
         loop_var: svc
-      when: test_services[svc].http is defined
 
     - name: Container state
-      ansible.builtin.command: docker ps --format '{{ "{{" }}.Names{{ "}}" }} {{ "{{" }}.Image{{ "}}" }} {{ "{{" }}.Status{{ "}}" }}'
+      ansible.builtin.command: docker ps -a --format '{{ "{{" }}.Names{{ "}}" }} {{ "{{" }}.Image{{ "}}" }} {{ "{{" }}.Status{{ "}}" }}'
       register: docker_ps
       changed_when: false
 
+    - name: Failed services
+      ansible.builtin.set_fact:
+        verify_failed: "{{ verify_results | dict2items | selectattr('value.status', 'eq', 'FAILED') | map(attribute='key') | list }}"
+
     - name: Summary
       ansible.builtin.debug:
-        msg:
-          - "{{ ansible_distribution }} {{ ansible_distribution_version }} — all verified: {{ testing_services | join(', ') }}"
-          - "{{ docker_ps.stdout_lines }}"
+        msg: "{{ [ansible_distribution ~ ' ' ~ ansible_distribution_version]
+                 + (verify_results | dict2items | map(attribute='key') | zip(verify_results.values() | map(attribute='status'))
+                    | map('join', ': ') | list)
+                 + docker_ps.stdout_lines }}"
+
+    - name: Fail if any service failed verify
+      ansible.builtin.fail:
+        msg: >-
+          Verify failed: {{ verify_failed | join(', ') }} —
+          {% for s in verify_failed %}{{ s }}: [{{ verify_results[s].task }}] {{ verify_results[s].msg }}{{ '; ' if not loop.last }}{% endfor %}
+      when: verify_failed | length > 0

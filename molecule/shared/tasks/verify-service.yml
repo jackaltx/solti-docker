@@ -1,0 +1,39 @@
+---
+# Verify one service without stopping the run. Input: svc (key in test_services).
+# Records verify_results[svc] = {status: PASSED|FAILED, task, msg}; verify.yml fails at the end.
+- name: "{{ svc }} | verify"
+  block:
+    - name: "{{ svc }} | role verify"
+      ansible.builtin.include_role:
+        name: "{{ test_services[svc].role }}"
+        tasks_from: verify
+
+    # 200 for web UIs; Vault's /sys/health answers 200 only when initialized + unsealed + active
+    - name: "{{ svc }} | HTTP check on the host"
+      ansible.builtin.uri:
+        url: "{{ test_services[svc].http }}"
+        status_code: 200
+      register: http_check
+      retries: 6
+      delay: 5
+      until: http_check.status == 200
+      when: test_services[svc].http is defined
+
+    # Test hook: prove the failure path (VERIFY_FAIL_SERVICE=<svc>) without breaking a service
+    - name: "{{ svc }} | injected failure"
+      ansible.builtin.fail:
+        msg: "VERIFY_FAIL_SERVICE={{ svc }} — injected failure"
+      when: lookup('env', 'VERIFY_FAIL_SERVICE', default='') == svc
+
+    - name: "{{ svc }} | record PASSED"
+      ansible.builtin.set_fact:
+        verify_results: "{{ verify_results | combine({svc: {'status': 'PASSED'}}) }}"
+
+  rescue:
+    - name: "{{ svc }} | record FAILED"
+      ansible.builtin.set_fact:
+        verify_results: >-
+          {{ verify_results | combine({svc: {
+               'status': 'FAILED',
+               'task': ansible_failed_task.name | default('?'),
+               'msg': ansible_failed_result.msg | default('') | string | truncate(300)}}) }}
