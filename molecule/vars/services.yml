@@ -1,0 +1,20 @@
+---
+# Services the molecule scenarios can test (single source: run-proxmox-tests.sh reads the keys).
+#
+#   role          role directory under roles/
+#   after_deploy  task files run (tasks_from) after deploy, in order, e.g. Vault init/unseal
+#   http          URL checked from the host itself after verify (docker_ingress: ports binds 127.0.0.1)
+#
+# Only `docker_ingress: ports` roles belong here for now: a fresh clone has no Traefik,
+# no backend_storage network and no public DNS. Convert a role, then add it.
+test_services:
+  cyberchef:
+    role: cyberchef
+    http: "http://127.0.0.1:8000/"
+  it-tools:
+    role: it-tools
+    http: "http://127.0.0.1:80/"
+  hashivault:
+    role: hashivault
+    after_deploy: [initialize, configure]
+    http: "http://127.0.0.1:8200/v1/sys/health"

@@ -1,0 +1,48 @@
+---
+# Converge: what svc-manage.sh does, in the same privilege model:
+#   play 1  state commands (prepare, deploy) — svc-manage runs these with --become
+#   play 2  task commands (after_deploy: e.g. hashivault initialize, configure) — svc-manage
+#           runs these without become (unless -K); tasks that need root set become themselves
+- name: Converge — prepare and deploy (state commands, become)
+  hosts: all
+  become: true
+
+  tasks:
+    - name: Load test service definitions
+      ansible.builtin.include_vars:
+        file: "{{ project_root }}/molecule/vars/services.yml"
+
+    - name: Validate selected services
+      ansible.builtin.assert:
+        that: item in test_services
+        fail_msg: "Unknown service '{{ item }}' (have: {{ test_services.keys() | join(', ') }})"
+        quiet: true
+      loop: "{{ testing_services }}"
+
+    - name: Show what is being tested
+      ansible.builtin.debug:
+        msg:
+          - "Host: {{ ansible_distribution }} {{ ansible_distribution_version }}"
+          - "Services: {{ testing_services | join(', ') }}"
+          - "Ingress: {{ docker_ingress }}"
+
+    - name: Prepare, deploy and finish each service
+      ansible.builtin.include_tasks: tasks/converge-service.yml
+      loop: "{{ testing_services }}"
+      loop_control:
+        loop_var: svc
+
+- name: Converge — after-deploy tasks (task commands, no become)
+  hosts: all
+  become: false
+
+  tasks:
+    - name: Load test service definitions
+      ansible.builtin.include_vars:
+        file: "{{ project_root }}/molecule/vars/services.yml"
+
+    - name: Run after_deploy task files
+      ansible.builtin.include_tasks: tasks/after-deploy.yml
+      loop: "{{ testing_services }}"
+      loop_control:
+        loop_var: svc

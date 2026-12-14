@@ -5,3 +5,5 @@ exclude_paths:
 warn_list:
   - yaml[line-length]
   - name[casing]
+kinds:
+  - vars: "**/clone-slots*.yml"

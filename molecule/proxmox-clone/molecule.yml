@@ -1,0 +1,110 @@
+---
+# Molecule scenario: proxmox-clone — a fresh Debian 12 or 13 VM per run (CLONE_DISTRO), destroyed afterwards.
+#
+# create   clone the latest debian12|debian13 template on the slot's Proxmox node (solti-platforms
+#          clone_latest_template, linked clone), qm start, wait for SSH
+# prepare  wait for cloud-init, then playbooks/prepare-docker-host.yml — the same prep a real host gets
+# converge molecule/shared/converge.yml: prepare → deploy → after_deploy per service
+# verify   molecule/shared/verify.yml: each role's tasks/verify.yml + an HTTP check on the host
+# destroy  qm stop + destroy --purge (only a VM named uut-docker-clone in 9100-9199)
+#
+# Profile: docker_ingress=ports — services bind 127.0.0.1, no Traefik / backend_storage / DNS.
+#
+# Usage:  ./run-proxmox-tests.sh                        (debian12, default services)
+#         ./run-proxmox-tests.sh -d debian13 -s cyberchef,hashivault
+#
+# Where and how big: a "slot" (node, VMID, IP, memory, cores, disk) from CLONE_SLOTS_FILE,
+# chosen by CLONE_SLOT (default: clone_default_slot_docker, else clone_default_slot).
+# The real slots file is private — see clone-slots.example.yml.
+
+dependency:
+  name: galaxy
+  options:
+    requirements-file: requirements.yml
+    ignore-errors: true
+
+driver:
+  name: default
+
+platforms:
+  - name: uut-clone
+
+provisioner:
+  name: ansible
+  log: true
+  env:
+    ANSIBLE_SSH_ARGS: "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+    ANSIBLE_DEPRECATION_WARNINGS: "False"
+    ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/roles"
+  config_options:
+    defaults:
+      interpreter_python: auto_silent
+      host_key_checking: false
+  playbooks:
+    create: create.yml
+    prepare: prepare.yml
+    converge: "../shared/converge.yml"
+    verify: "../shared/verify.yml"
+    destroy: destroy.yml
+  inventory:
+    group_vars:
+      all:
+        # clone slot: where the clone runs and how big it is (create/destroy/inventory)
+        clone_slots_file: "{{ lookup('env', 'CLONE_SLOTS_FILE', default=project_root ~ '/molecule/proxmox-clone/clone-slots.example.yml') }}"
+        clone_slots_data: "{{ lookup('file', clone_slots_file) | from_yaml }}"
+        clone_slot_name: >-
+          {{ lookup('env', 'CLONE_SLOT', default='')
+             or clone_slots_data.clone_default_slot_docker | default(clone_slots_data.clone_default_slot) }}
+        clone_slot: "{{ clone_slots_data.clone_slots[clone_slot_name] }}"
+        proxmox_node: "{{ clone_slot.node }}"
+        clone_vmid: "{{ clone_slot.vmid }}"
+        clone_ip: "{{ clone_slot.ip }}"
+        clone_gateway: "{{ clone_slot.gateway }}"
+        clone_template_distribution: "{{ lookup('env', 'CLONE_DISTRO', default='debian12') }}"
+
+        project_root: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+        report_root: "{{ project_root }}/verify_output"
+        testing_services: "{{ lookup('env', 'MOLECULE_SERVICES', default='cyberchef') | split(',') }}"
+        domain: "example.com"
+
+        # Host profile: a plain Linux VM, deploy user owns ~/Docker, no Traefik.
+        # Same keys as inventory/group_vars/all.yml.example — roles include _base's task
+        # files (not the role), so _base/defaults never load; the inventory must set these.
+        docker_ingress: ports
+        docker_become: false
+        # Not ansible_facts['user_dir']: under become (as svc-manage deploys) that is /root
+        install_root: "/home/{{ ansible_user }}/Docker"
+        install_root_owner: "{{ ansible_user }}"
+        install_root_group: "{{ ansible_user }}"
+        service_puid: "1000"
+        service_pgid: "1000"
+        service_tz: "America/Chicago"
+        mylab_nolog: true
+
+        # hashivault: init keys, tokens and admin creds land in a throwaway dir on the
+        # controller, never in ~/.secrets or ~/.super-secrets. Per slot: parallel runs share
+        # inventory_hostname uut-clone, so one dir would mix their keys (2026-12-14).
+        vault_unseal_keys_dir: "{{ report_root }}/vault-test-keys/{{ clone_slot_name }}"
+        vault_keys_output_dir: "{{ report_root }}/vault-test-keys/{{ clone_slot_name }}"
+        vault_keys_backup: false
+        vault_admin_password: "molecule-Test-Passw0rd"
+
+    host_vars:
+      uut-clone:
+        ansible_host: "{{ clone_ip }}"
+        ansible_connection: ssh
+        ansible_user: "{{ lookup('env', 'USER') }}"
+        ansible_ssh_private_key_file: "~/.ssh/id_ed25519"
+
+scenario:
+  name: proxmox-clone
+  test_sequence:
+    - destroy
+    - create
+    - prepare
+    - converge
+    - verify
+    - destroy
+
+verifier:
+  name: ansible
