@@ -11,12 +11,15 @@ can be added by dropping a `.yml` file into `tasks/` with no plumbing changes el
 
 ## Token Tiers
 
-| Token | File | Policy | Who holds it | Used for |
-|-------|------|--------|--------------|----------|
-| Root | `{host}-vault-keys.json` | superuser | Human only | `configure`, `initialize`, `rotate_*` |
-| Admin | `{host}-vault-admin-token.txt` | `*` rw+sudo | Human only | Ad-hoc ops, emergency |
-| Importer | `{host}-vault-importer-token.txt` | `kv/data/infrastructure/*` + `kv/data/runtime/*` write | Import agents | `import` — writing secrets to KV |
-| Service | `{host}-vault-service-token.txt` | `kv/*` read | Deploy agents | `deploy` — service credential lookups |
+| Token | File | Policy | TTL | Who holds it | Used for |
+| --- | --- | --- | --- | --- | --- |
+| Root | `{host}-vault-keys.json` (`vault_unseal_keys_dir`) | superuser | none | Human only | `configure`, `initialize`, `rotate_*` |
+| Admin | `{host}-vault-admin-token.txt` | `admin`: `*` rw+sudo | 720h | Human only | `VAULT_TOKEN` from `LabProvision`; group_vars Vault lookups at deploy; ad-hoc ops |
+| Importer | `{host}-vault-importer-token.txt` | `importer`: `kv/data/{infrastructure,runtime}/*` create/read/update | 720h | Import agents | `import` — writing secrets to KV |
+| Service | `{host}-vault-service-token.txt` | `readonly`: `kv/*` read | 2160h | Deploy agents | service credential lookups |
+
+Token files live in `vault_keys_output_dir` (`~/.secrets/vault-secrets/`) on the controller.
+TTLs come from `vault_policies` in `defaults/main.yml`.
 
 Root and admin tokens are human-only. Agents use importer (write) or service (read) tokens.
 Giving an agent the admin token (`path "*"` + sudo) allows policy changes, token creation,
@@ -55,34 +58,64 @@ VAULT_ADMIN_PASSWORD=yourpassword ./svc-manage.sh -i inventory/hosts/dockarr.yml
 
 ### Token Management
 
+#### Rotate (renew) a token
+
 ```bash
-# 5. Create/rotate service (readonly) token — 90d TTL default
+# 5. Service (readonly) token — 2160h (90d)
 ./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault rotate_read_token
-./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault rotate_read_token -e vault_service_token_ttl=4320h
 
-# 6. Create/rotate importer token (agent write access to kv/hosts/*) — 30d TTL default
+# 6. Importer token (write to kv/infrastructure/*, kv/runtime/*) — 720h (30d)
 ./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault rotate_importer_token
-./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault rotate_importer_token -e vault_importer_token_ttl=168h
 
-# 7. Create/rotate admin token (human only — full access) — 30d TTL default
+# 7. Admin token (human only — full access) — 720h (30d)
 ./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault rotate_admin_token
-./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault rotate_admin_token -e vault_admin_token_ttl=168h
 
-# Check token state (no confirmation prompt, read-only)
-./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault token_status
-
-# Verify token permissions behaviorally (canary write/read/deny test)
-./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault verify_token
+# Different TTL for this one rotation (any of the three):
+./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault rotate_admin_token -e vault_token_ttl=2160h
 ```
 
-Rotation revokes the previous token by accessor before issuing a new one. First run
-(no file exists) skips revocation and just creates. Token files store both `TOKEN=` and
-`ACCESSOR=` so rotation is safe even if you lose track of the old value.
+How rotation works:
+
+- It authenticates with the **root token** from `{vault_unseal_keys_dir}/{host}-vault-keys.json`,
+  not with `VAULT_TOKEN` — so it works when every token has already expired.
+- It revokes the old token by its `ACCESSOR=` (skipped on first run when no file exists), creates
+  a new one with the policy's TTL, and rewrites the same file with `TOKEN=` and `ACCESSOR=`.
+- Nothing else needs editing: `~/.secrets/vault-env/home` reads `TOKEN=` from the admin file, so
+  `source ~/.secrets/LabProvision` picks up the new admin token.
+- Tokens expire **silently** — symptom is `permission denied` / `invalid token` from Vault, or a
+  role's Vault lookup failing. Check `token_status` before long sessions; the admin token is the
+  one that blocks day-to-day work.
+- TTLs above Vault's token max TTL are capped by Vault; `token_status` shows what you actually got.
+
+#### Test all three tokens
+
+```bash
+source ~/.secrets/LabProvision
+
+# 1. Validity + remaining TTL of admin, importer, readonly (read-only, no root token)
+./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault token_status
+#   ADMIN TOKEN:    VALID | display=token-admin-ops | policies=admin,default | ttl=720.0h remaining | expires=...
+#   IMPORTER TOKEN: INVALID or EXPIRED          ← rotate it
+#   READONLY TOKEN: FILE MISSING (...) — run rotate_read_token
+
+# 2. Behaviour of admin + readonly (canary secret: admin write/read, readonly read,
+#    readonly write and delete must be denied, canary deleted after)
+./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault verify_token
+
+# 3. Importer permissions — verify_token doesn't cover it yet; ask Vault what the token may do
+#    (sys/capabilities-self: no data read or written)
+IMPORTER=$(grep ^TOKEN ~/.secrets/vault-secrets/dockarr-vault-importer-token.txt | cut -d= -f2)
+curl -s -H "X-Vault-Token: $IMPORTER" -X POST "$VAULT_ADDR/v1/sys/capabilities-self" \
+  -d '{"paths":["kv/data/infrastructure/x","kv/data/runtime/x","kv/data/hosts/x","sys/policies/acl/x"]}' | jq
+#   expect: infrastructure + runtime → ["create","read","update"]; hosts + sys/policies → ["deny"]
+```
+
+The same `capabilities-self` call works with any token — swap in the admin or service token file.
 
 ### Secret Import
 
 ```bash
-# 8. Import secrets (uses importer token — scoped write to kv/hosts/*)
+# 8. Import secrets (uses importer token — scoped write to kv/infrastructure/*, kv/runtime/*)
 export VAULT_TOKEN=$(grep ^TOKEN ~/.secrets/vault-secrets/dockarr-vault-importer-token.txt | cut -d= -f2)
 export VAULT_ADDR=https://vault.example.com
 LAB_SECRETS=~/.secrets/LabSecrets.yml ./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault import
