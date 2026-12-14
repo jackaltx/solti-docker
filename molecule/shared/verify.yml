@@ -43,6 +43,12 @@
       register: docker_version
       changed_when: false
 
+    # Run record (stage 1 of the reporting chain): molecule/shared/run-record/SCHEMA.md
+    - name: Run record
+      ansible.builtin.include_tasks: run-record/write-run-record.yml
+      vars:
+        run_record_collection: solti-docker
+
     # Shared code (synced from jackaltx/molecule-shared/obsidian) — see its README
     - name: Obsidian notes
       when: lookup('env', 'OBSIDIAN_ENABLED', default='true') | bool
