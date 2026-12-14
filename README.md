@@ -9,6 +9,12 @@ Ansible templates `compose.yaml` and secrets with literal paths, then runs `dock
 ## Quick Start
 
 ```bash
+# Python venv with ansible-core + hvac (Vault lookups); svc-manage.sh refuses to run without
+# an active venv (SOLTI_ALLOW_NO_VENV=true to override). In the solti workspace use the shared
+# one: source ../solti-venv/bin/activate
+python3 -m venv solti-venv && source solti-venv/bin/activate
+pip install ansible-core hvac
+
 # Install dependencies
 ansible-galaxy collection install -r requirements.yml
 

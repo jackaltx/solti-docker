@@ -229,6 +229,20 @@ is_service_valid "$SERVICE" || { echo "Error: unknown service '${SERVICE}'"; usa
 [[ -n "$INVENTORY" ]] || { echo "Error: inventory required — use -i INVENTORY or set SOLTI_INVENTORY env var"; exit 1; }
 [[ -f "$INVENTORY" || -d "$INVENTORY" ]] || { echo "Error: inventory not found: ${INVENTORY}"; exit 1; }
 
+# Vault lookups need hvac, which system Ansible usually lacks — the error then is an
+# obscure "failed to import hvac" mid-run. Require an active venv up front.
+# Escape hatch for hosts where system Ansible is set up on purpose: SOLTI_ALLOW_NO_VENV=true
+if [[ -z "${VIRTUAL_ENV:-}" && "${SOLTI_ALLOW_NO_VENV:-false}" != "true" ]]; then
+    echo "Error: no Python venv active (needed for hvac / Vault lookups)."
+    if [[ -f "${ANSIBLE_DIR}/../solti-venv/bin/activate" ]]; then
+        echo "  Run: source ${ANSIBLE_DIR%/*}/solti-venv/bin/activate && source ~/.secrets/LabProvision"
+    else
+        echo "  Activate a venv with ansible-core + hvac (see README Quick Start),"
+    fi
+    echo "  or set SOLTI_ALLOW_NO_VENV=true to use system Ansible."
+    exit 1
+fi
+
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 TEMP_PLAYBOOK="${TEMP_DIR}/${SERVICE}-${COMMAND}-${TIMESTAMP}.yml"
 
