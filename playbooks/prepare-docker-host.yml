@@ -1,0 +1,100 @@
+---
+# Prepare a Debian-family host (Debian 12/13, Ubuntu) for solti-docker services:
+# Docker CE + compose plugin from download.docker.com, the deploy user in the docker group,
+# and the Python libraries community.docker needs on the target.
+#
+# Usage:
+#   ansible-playbook -K -i inventory/hosts/<host>.yml playbooks/prepare-docker-host.yml --limit <host>
+#
+# Targets `all` by default so --limit chooses the host; override with -e target_hosts=<group>.
+# Idempotent; safe to re-run. Does not create install_root (_base prepare does that per service).
+- name: Prepare host for Docker Compose services
+  hosts: "{{ target_hosts | default('all') }}"
+  become: true
+
+  vars:
+    target_user: "{{ ansible_user }}"
+    docker_channel: stable
+    docker_packages:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+
+  pre_tasks:
+    - name: Require a Debian-family host
+      ansible.builtin.assert:
+        that: ansible_os_family == "Debian"
+        fail_msg: "prepare-docker-host supports Debian/Ubuntu only (found {{ ansible_distribution }})"
+
+  tasks:
+    - name: Install prerequisites (deb822_repository needs python3-debian)
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - curl
+          - python3-debian
+          - python3-requests   # community.docker modules talk to the daemon API
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    # One-line docker.list (Docker's install docs, solti-ensemble docker role) next to
+    # docker.sources makes apt fail with "Conflicting values set for option Signed-By".
+    - name: Remove legacy one-line Docker repo file
+      ansible.builtin.file:
+        path: /etc/apt/sources.list.d/docker.list
+        state: absent
+
+    - name: Add Docker apt repository
+      ansible.builtin.deb822_repository:
+        name: docker
+        types: deb
+        uris: "https://download.docker.com/linux/{{ ansible_distribution | lower }}"
+        suites: "{{ ansible_distribution_release }}"
+        components: "{{ docker_channel }}"
+        architectures: "{{ ansible_architecture | replace('x86_64', 'amd64') | replace('aarch64', 'arm64') }}"
+        signed_by: "https://download.docker.com/linux/{{ ansible_distribution | lower }}/gpg"
+      register: docker_repo
+
+    - name: Install Docker packages
+      ansible.builtin.apt:
+        name: "{{ docker_packages }}"
+        state: present
+        update_cache: "{{ docker_repo is changed }}"
+
+    - name: Start and enable Docker
+      ansible.builtin.systemd:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Add target user to the docker group
+      ansible.builtin.user:
+        name: "{{ target_user }}"
+        groups: docker
+        append: true
+      register: docker_group
+
+    - name: Reconnect so the new group membership applies
+      ansible.builtin.meta: reset_connection
+
+    - name: Verify docker works for the target user (no sudo)
+      become: false
+      ansible.builtin.command: docker version --format '{{ "{{" }}.Server.Version{{ "}}" }}'
+      register: docker_version
+      changed_when: false
+
+    - name: Verify the compose plugin
+      become: false
+      ansible.builtin.command: docker compose version --short
+      register: compose_version
+      changed_when: false
+
+    - name: Display versions
+      ansible.builtin.debug:
+        msg: >-
+          {{ ansible_distribution }} {{ ansible_distribution_version }}:
+          Docker {{ docker_version.stdout }}, Compose {{ compose_version.stdout }},
+          {{ target_user }} in docker group{{ ' (added)' if docker_group is changed else '' }}
