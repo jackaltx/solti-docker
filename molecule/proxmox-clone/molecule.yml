@@ -65,6 +65,7 @@ provisioner:
         project_root: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}"
         report_root: "{{ project_root }}/verify_output"
         testing_services: "{{ lookup('env', 'MOLECULE_SERVICES', default='cyberchef') | split(',') }}"
+        obsidian_collection: solti-docker  # Obsidian notes: folder docker/ in the vault
         domain: "example.com"
 
         # Host profile: a plain Linux VM, deploy user owns ~/Docker, no Traefik.

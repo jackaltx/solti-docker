@@ -38,6 +38,34 @@
                     | map('join', ': ') | list)
                  + docker_ps.stdout_lines }}"
 
+    - name: Docker version for the run note
+      ansible.builtin.command: docker version --format '{{ "{{" }}.Server.Version{{ "}}" }}'
+      register: docker_version
+      changed_when: false
+
+    # Shared code (synced from jackaltx/molecule-shared/obsidian) — see its README
+    - name: Obsidian notes
+      when: lookup('env', 'OBSIDIAN_ENABLED', default='true') | bool
+      vars:
+        obsidian_run_lines:
+          - "**Docker**: {{ docker_version.stdout }}"
+          - "**Ingress**: {{ docker_ingress }}"
+        obsidian_service_lines: >-
+          {{ dict(testing_services | zip(testing_services
+               | map('regex_replace', '^(.*)$', '**Stack**: ' ~ install_root ~ '/Stacks/\1') | map('split', '\n'))) }}
+      block:
+        - name: Obsidian | setup
+          ansible.builtin.include_tasks: obsidian/setup.yml
+
+        - name: Obsidian | service notes
+          ansible.builtin.include_tasks: obsidian/service-report.yml
+          loop: "{{ testing_services }}"
+          loop_control:
+            loop_var: svc
+
+        - name: Obsidian | run summary
+          ansible.builtin.include_tasks: obsidian/run-summary.yml
+
     - name: Fail if any service failed verify
       ansible.builtin.fail:
         msg: >-
