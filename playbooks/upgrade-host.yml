@@ -5,6 +5,8 @@
   tasks:
     - name: Upgrade each managed service
       ansible.builtin.include_role:
-        name: "{{ item | regex_replace('_svc$', '') | replace('_', '-') }}"
+        name: "{{ (_svc in ['arr_stack', 'vpn_torrent']) | ternary(_svc | replace('_', '-'), _svc) }}"
         tasks_from: upgrade
+      vars:
+        _svc: "{{ item | regex_replace('_svc$', '') }}"
       loop: "{{ group_names | select('match', '.*_svc$') | list }}"

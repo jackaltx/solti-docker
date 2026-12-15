@@ -15,7 +15,7 @@ test_services:
     role: cyberchef
     http: "http://127.0.0.1:8000/"
   it-tools:
-    role: it-tools
+    role: it_tools
     http: "http://127.0.0.1:80/"
   hashivault:
     role: hashivault
