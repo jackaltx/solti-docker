@@ -1,0 +1,13 @@
+---
+galaxy_info:
+  author: jackaltx
+  description: "Dozzle container log viewer"
+  license: MIT
+  min_ansible_version: "2.17"
+  platforms:
+    - name: Debian
+      versions: [bookworm, trixie]
+    - name: Ubuntu
+      versions: [noble]
+  galaxy_tags: [docker, compose]
+dependencies: []

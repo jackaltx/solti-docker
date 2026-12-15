@@ -36,7 +36,7 @@
     label: "{{ _st.parent_item }}"
 
 # Projects/ — Ansible writes compose.yaml here, so ansible_user must own it.
-# become is false on dockarr (ansible_user == install_root_owner),
+# become is false on a regular host (ansible_user == install_root_owner),
 # true on TrueNAS (svcadmin must sudo chown to apps user 568).
 - name: Ensure Projects directory exists
   become: "{{ install_root_owner != ansible_user }}"

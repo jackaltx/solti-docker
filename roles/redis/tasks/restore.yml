@@ -3,9 +3,9 @@
 # Stops the container, replaces dump.rdb, restarts.
 #
 # Usage:
-#   ./svc-manage.sh -i inventory/hosts/dockarr.yml redis restore
-#   ./svc-manage.sh -i inventory/hosts/dockarr.yml redis restore \
-#       -e redis_restore_file=~/.solti-docker/backups/redis/redis-bot-test-2026-09-04-1200.rdb
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml redis restore
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml redis restore \
+#       -e redis_restore_file=~/.solti-docker/backups/redis/redis-<host>-2026-09-04-1200.rdb
 #
 # Variables:
 #   redis_backup_local_dir  - controller-side backup dir (default: ~/.solti-docker/backups/redis)
@@ -93,4 +93,4 @@
     msg:
       - "Restored from: {{ _restore_file }}"
       - "Redis is up and responding to PING"
-      - "Run verify: ./svc-manage.sh -i inventory/hosts/dockarr.yml redis verify"
+      - "Run verify: ./svc-manage.sh -i inventory/hosts/<host>.yml redis verify"

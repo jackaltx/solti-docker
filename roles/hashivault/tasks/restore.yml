@@ -3,7 +3,7 @@
 # The restored Vault is a full copy: same secrets, policies, tokens and UNSEAL KEYS as the source.
 #
 # Usage (archive path is on the CONTROLLER; its .manifest.json must sit beside it):
-#   ./svc-manage.sh -i inventory/hosts/truenas.yml -h truenas hashivault restore
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml -h <host> hashivault restore
 #   ./svc-manage.sh ... hashivault restore -e hashivault_restore_file=~/vault-backups/vault-filedata-<ts>.tar.gz
 #   ./svc-manage.sh ... hashivault restore -e hashivault_restore_replace=true    # refresh an existing copy
 #

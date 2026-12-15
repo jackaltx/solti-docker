@@ -1,18 +1,68 @@
+---
 namespace: jackaltx
 name: solti_docker
-version: 0.1.0
+version: 1.0.0
 readme: README.md
 authors:
   - Jackaltx <jack@jackaltx.com>
-description: "Docker Compose service management using the SOLTI state-machine pattern"
+description: "Docker Compose services managed by state (deploy, verify, backup, restore, remove)"
 license:
   - MIT
 tags:
   - docker
   - compose
   - infrastructure
-  - traefik
+  - selfhosted
 dependencies:
   "community.docker": ">=3.0.0"
 repository: https://github.com/jackaltx/solti-docker
+documentation: https://solti.jackaltx.com
+homepage: https://github.com/jackaltx/solti-docker
 issues: https://github.com/jackaltx/solti-docker/issues
+
+# Shipped roles: the ones the proxmox-clone molecule scenario tests, plus _base and traefik.
+# Roles listed below stay in the repo for the site that uses them but are not packaged.
+build_ignore:
+  - "roles/arcane"
+  - "roles/arr-stack"
+  - "roles/conduit"
+  - "roles/dockhand"
+  - "roles/homarr"
+  - "roles/jellyfin"
+  - "roles/minio"
+  - "roles/obsidian"
+  - "roles/vpn-torrent"
+  - "playbooks/get_host_info.yml"
+  - "playbooks/status-host.yml"
+  - "playbooks/upgrade-host.yml"
+  - "*.tar.gz"
+  - "*.retry"
+  - "*.bak"
+  - "*.backup"
+  - "*.log"
+  - "*.deprecated"
+  - "__pycache__"
+  - ".github"
+  - ".claude"
+  - ".ansible"
+  - "molecule"
+  - "docs"
+  - "tmp"
+  - "verify_output"
+  - "logs"
+  - "bin"
+  - "data"
+  - "inventory"
+  - "svc-manage.sh"
+  - "run-proxmox-tests.sh"
+  - "run-podman-tests.sh"
+  - "create_symlinks.sh"
+  - "requirements.txt"
+  - "solti-venv*"
+  - "CLAUDE.md"
+  - "solti-docs.yml"
+  - ".gitignore"
+  - ".markdownlintrc"
+  - ".yamllint"
+  - ".ansible-lint"
+  - "ansible.cfg"

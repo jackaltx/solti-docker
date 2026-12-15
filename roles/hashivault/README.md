@@ -42,18 +42,18 @@ All commands run from the `solti-docker/` directory. Use `-i inventory/<host>.ym
 
 ```bash
 # 1. Deploy container
-./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault deploy
+./svc-manage.sh -i inventory/hosts/<host>.yml hashivault deploy
 
 # 2. Initialize (one-time — generates unseal keys and root token)
-./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault initialize
-#   → writes ~/.super-secrets/vault-secrets/dockarr-vault-keys.json   (vault_unseal_keys_dir)
-#   → writes ~/.secrets/vault-secrets/dockarr-vault-admin-credentials.txt
+./svc-manage.sh -i inventory/hosts/<host>.yml hashivault initialize
+#   → writes ~/.super-secrets/vault-secrets/<host>-vault-keys.json   (vault_unseal_keys_dir)
+#   → writes ~/.secrets/vault-secrets/<host>-vault-admin-credentials.txt
 
 # 3. Unseal (required after every container restart)
-./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault unseal
+./svc-manage.sh -i inventory/hosts/<host>.yml hashivault unseal
 
 # 4. Configure (KV engine, policies, auth methods — run once after initialize)
-VAULT_ADMIN_PASSWORD=yourpassword ./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault configure
+VAULT_ADMIN_PASSWORD=yourpassword ./svc-manage.sh -i inventory/hosts/<host>.yml hashivault configure
 ```
 
 ### Token Management
@@ -62,16 +62,16 @@ VAULT_ADMIN_PASSWORD=yourpassword ./svc-manage.sh -i inventory/hosts/dockarr.yml
 
 ```bash
 # 5. Service (readonly) token — 2160h (90d)
-./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault rotate_read_token
+./svc-manage.sh -i inventory/hosts/<host>.yml hashivault rotate_read_token
 
 # 6. Importer token (write to kv/infrastructure/*, kv/runtime/*) — 720h (30d)
-./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault rotate_importer_token
+./svc-manage.sh -i inventory/hosts/<host>.yml hashivault rotate_importer_token
 
 # 7. Admin token (human only — full access) — 720h (30d)
-./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault rotate_admin_token
+./svc-manage.sh -i inventory/hosts/<host>.yml hashivault rotate_admin_token
 
 # Different TTL for this one rotation (any of the three):
-./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault rotate_admin_token -e vault_token_ttl=2160h
+./svc-manage.sh -i inventory/hosts/<host>.yml hashivault rotate_admin_token -e vault_token_ttl=2160h
 ```
 
 How rotation works:
@@ -91,7 +91,7 @@ How rotation works:
   (which would reset the admin user's password), then rotate so tokens pick it up:
 
   ```bash
-  ./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault tune_token_ttl
+  ./svc-manage.sh -i inventory/hosts/<host>.yml hashivault tune_token_ttl
   ```
 
 #### Test all three tokens
@@ -100,18 +100,18 @@ How rotation works:
 source ~/.secrets/LabProvision
 
 # 1. Validity + remaining TTL of admin, importer, readonly (read-only, no root token)
-./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault token_status
+./svc-manage.sh -i inventory/hosts/<host>.yml hashivault token_status
 #   ADMIN TOKEN:    VALID | display=token-admin-ops | policies=admin,default | ttl=720.0h remaining | expires=...
 #   IMPORTER TOKEN: INVALID or EXPIRED          ← rotate it
 #   READONLY TOKEN: FILE MISSING (...) — run rotate_read_token
 
 # 2. Behaviour of admin + readonly (canary secret: admin write/read, readonly read,
 #    readonly write and delete must be denied, canary deleted after)
-./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault verify_token
+./svc-manage.sh -i inventory/hosts/<host>.yml hashivault verify_token
 
 # 3. Importer permissions — verify_token doesn't cover it yet; ask Vault what the token may do
 #    (sys/capabilities-self: no data read or written)
-IMPORTER=$(grep ^TOKEN ~/.secrets/vault-secrets/dockarr-vault-importer-token.txt | cut -d= -f2)
+IMPORTER=$(grep ^TOKEN ~/.secrets/vault-secrets/<host>-vault-importer-token.txt | cut -d= -f2)
 curl -s -H "X-Vault-Token: $IMPORTER" -X POST "$VAULT_ADDR/v1/sys/capabilities-self" \
   -d '{"paths":["kv/data/infrastructure/x","kv/data/runtime/x","kv/data/hosts/x","sys/policies/acl/x"]}' | jq
 #   expect: infrastructure + runtime → ["create","read","update"]; hosts + sys/policies → ["deny"]
@@ -123,40 +123,40 @@ The same `capabilities-self` call works with any token — swap in the admin or 
 
 ```bash
 # 8. Import secrets (uses importer token — scoped write to kv/infrastructure/*, kv/runtime/*)
-export VAULT_TOKEN=$(grep ^TOKEN ~/.secrets/vault-secrets/dockarr-vault-importer-token.txt | cut -d= -f2)
+export VAULT_TOKEN=$(grep ^TOKEN ~/.secrets/vault-secrets/<host>-vault-importer-token.txt | cut -d= -f2)
 export VAULT_ADDR=https://vault.example.com
-LAB_SECRETS=~/.secrets/LabSecrets.yml ./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault import
+LAB_SECRETS=~/.secrets/LabSecrets.yml ./svc-manage.sh -i inventory/hosts/<host>.yml hashivault import
 
 # Overwrite existing secrets
 VAULT_OVERWRITE=true LAB_SECRETS=~/.secrets/LabSecrets.yml \
-  ./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault import
+  ./svc-manage.sh -i inventory/hosts/<host>.yml hashivault import
 
 # Import a specific file
-./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault import -e vault_import_file=~/.secrets/staging.yml
+./svc-manage.sh -i inventory/hosts/<host>.yml hashivault import -e vault_import_file=~/.secrets/staging.yml
 ```
 
 ### Verification
 
 ```bash
 # Health check + KV round-trip test (uses root token from keys file)
-./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault verify
+./svc-manage.sh -i inventory/hosts/<host>.yml hashivault verify
 ```
 
 ### Backup, Restore, Verify Restore
 
-Tested 2026-12-03: dockarr → TrueNAS `vault-true`, 54/54 secrets identical; backup outage ~5s, restore + verify ~12s.
-Tested 2026-12-04: dockarr → MacBook `vault-travel` (OrbStack), 54/54 identical; plain `unseal` after a restart also tested.
+Tested from a production Vault to a second Docker host and to a macOS laptop (OrbStack): every
+secret identical; the backup stops Vault for about 5 seconds, restore + verify take about 12.
 
 ```bash
 # Backup (file storage: stops Vault for a few seconds, tars data/, restarts, unseals, confirms).
 # Writes vault-filedata-<ts>.tar.gz + .manifest.json (structure + value hashes, never values).
-./svc-manage.sh -i inventory/hosts/dockarr.yml -h dockarr hashivault backup \
+./svc-manage.sh -i inventory/hosts/<host>.yml -h <host> hashivault backup \
     -e hashivault_backup_dir=/mnt/backups/hashivault -e hashivault_backup_fetch=true
 #   fetch=true also copies both files to the controller (~/vault-backups/)
 
 # Restore the newest ~/vault-backups/ archive into another host's (deployed, empty) Vault.
 # Source host comes from the manifest → unseals with {vault_unseal_keys_dir}/<source>-vault-keys.json, then runs verify_restore.
-./svc-manage.sh -i inventory/hosts/truenas.yml -h truenas hashivault restore
+./svc-manage.sh -i inventory/hosts/<host>.yml -h <host> hashivault restore
 ./svc-manage.sh ... hashivault restore -e hashivault_restore_file=~/vault-backups/vault-filedata-<ts>.tar.gz
 ./svc-manage.sh ... hashivault restore -e hashivault_restore_replace=true   # refresh: old data/ → data.replaced-<ts>/
 
@@ -169,7 +169,7 @@ Tested 2026-12-04: dockarr → MacBook `vault-travel` (OrbStack), 54/54 identica
 - A restored Vault is a **full copy**: same secrets, tokens, policies and unseal keys as the source.
   Treat it as read-only; writes to it are lost on the next refresh.
 - Raft storage still uses `_backup_raft.yml` (online snapshot); `restore.yml` is file-storage only.
-- Comparison logic: `files/vault_snap.py` (also `solti-dev/bin/vault-snap.py` for ad-hoc use).
+- Comparison logic: `files/vault_snap.py`.
 
 **Isolated / laptop copy** (no Traefik, localhost only) — inventory for that host:
 
@@ -181,44 +181,24 @@ docker_host_macos: true        # macOS + OrbStack
 `docker_ingress: orbstack` also works (`http://hashivault.orb.local`). The derived vars
 `hashivault_traefik` / `hashivault_networks` / `hashivault_publish` can still be set directly.
 
-**Travel copy on the MacBook (`vault-travel`)** — an inventory alias for jackbook15 (one machine,
-two names: `jackbook15` runs the dev services, `vault-travel` runs Vault), so the travel Vault has
-its own identity and can move to a remote box by changing `ansible_host`. Refresh = the same
-three steps every time (Mac awake: `caffeinate -dimsu -t 3600`):
+**Read-only copy on another machine** (e.g. a laptop for travel): give the copy its own inventory
+name, then refresh it with the same three steps each time:
 
 ```bash
-./svc-manage.sh -i inventory/hosts/jackbook15.yml -h vault-travel hashivault deploy     # first time only
-./svc-manage.sh -i inventory/hosts/dockarr.yml -h dockarr hashivault backup -e hashivault_backup_fetch=true
-./svc-manage.sh -i inventory/hosts/jackbook15.yml -h vault-travel hashivault restore    # add -e hashivault_restore_replace=true to refresh
+./svc-manage.sh -i inventory/hosts/<laptop>.yml -h <copy> hashivault deploy     # first time only
+./svc-manage.sh -i inventory/hosts/<host>.yml -h <host> hashivault backup -e hashivault_backup_fetch=true
+./svc-manage.sh -i inventory/hosts/<laptop>.yml -h <copy> hashivault restore    # -e hashivault_restore_replace=true to refresh
 ```
 
-- **Unsealing.** A restored clone is sealed with the *source's* keys, so the inventory sets
-  `vault_keys_file: "{{ vault_unseal_keys_dir }}/dockarr-vault-keys.json"` (TrueNAS too). The clone
-  seals on every container restart (Mac reboot, OrbStack quit, redeploy; sleep does not); unseal
-  with `hashivault unseal` from a controller holding the keys. The keys are read on the
-  **controller**, never copied to the Mac's Vault. Check first:
-  `curl -s http://127.0.0.1:8200/v1/sys/seal-status` (on the Mac).
-
-  *From firefly (at home)* — keys from `~/.super-secrets/vault-secrets` (the default), SSH to the Mac:
-
-  ```bash
-  ./svc-manage.sh -i inventory/hosts/jackbook15.yml -h vault-travel hashivault unseal
-  ```
-
-  *From the Mac itself (travelling)* — keys from the encrypted USB. The inventory's
-  `ansible_host: jackbook15.local` would make the Mac SSH to itself (fails: `Host key verification
-  failed`), so connect locally. Quote the USB path (macOS volume names often have spaces):
-
-  ```bash
-  export VAULT_UNSEAL_KEYS_DIR="/Volumes/<usb>/<folder>/vault-secrets"
-  ./svc-manage.sh -i inventory/hosts/jackbook15.yml -h vault-travel hashivault unseal -e ansible_connection=local
-  unset VAULT_UNSEAL_KEYS_DIR   # then eject the USB
-  ```
-
-  Last tested: firefly 2026-12-04; Mac from USB 2026-12-09.
-- Never run `unseal_on_boot` on the travel copy: it writes the keys onto the Vault host.
-- Use it with `export LAB_VAULT=travel && source ~/.secrets/LabProvision`; UI at
-  `http://127.0.0.1:8200/ui` with dockarr's admin token. Read-only by convention.
+- **Unsealing.** A restored copy is sealed with the *source's* keys, so its inventory sets
+  `vault_keys_file: "{{ vault_unseal_keys_dir }}/<source>-vault-keys.json"`. The copy seals on
+  every container restart; unseal with `hashivault unseal` from a controller holding the keys.
+  Keys are read on the **controller**, never copied to the copy's host. On the laptop itself, point
+  `VAULT_UNSEAL_KEYS_DIR` at the keys (e.g. an encrypted USB) and add `-e ansible_connection=local`.
+  Check first: `curl -s http://127.0.0.1:8200/v1/sys/seal-status`.
+- Never run `unseal_on_boot` on a copy: it writes the keys onto the Vault host.
+- Treat the copy as read-only (it has the source's admin token); writes are lost on the next refresh.
+- Write the steps for your site down as a runbook and note when they were last tested.
 
 ## Loading Tokens
 
@@ -226,15 +206,15 @@ three steps every time (Mac awake: `caffeinate -dimsu -t 3600`):
 export VAULT_ADDR=https://vault.example.com
 
 # Service deployments — readonly token (deploy agents)
-export VAULT_TOKEN=$(grep ^TOKEN ~/.secrets/vault-secrets/dockarr-vault-service-token.txt | cut -d= -f2)
-./svc-manage.sh -i inventory/hosts/dockarr.yml redis deploy
+export VAULT_TOKEN=$(grep ^TOKEN ~/.secrets/vault-secrets/<host>-vault-service-token.txt | cut -d= -f2)
+./svc-manage.sh -i inventory/hosts/<host>.yml redis deploy
 
 # Import / write secrets — importer token (import agents)
-export VAULT_TOKEN=$(grep ^TOKEN ~/.secrets/vault-secrets/dockarr-vault-importer-token.txt | cut -d= -f2)
-LAB_SECRETS=~/.secrets/LabSecrets.yml ./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault import
+export VAULT_TOKEN=$(grep ^TOKEN ~/.secrets/vault-secrets/<host>-vault-importer-token.txt | cut -d= -f2)
+LAB_SECRETS=~/.secrets/LabSecrets.yml ./svc-manage.sh -i inventory/hosts/<host>.yml hashivault import
 
 # Ad-hoc operator work — admin token (human only)
-export VAULT_TOKEN=$(grep ^TOKEN ~/.secrets/vault-secrets/dockarr-vault-admin-token.txt | cut -d= -f2)
+export VAULT_TOKEN=$(grep ^TOKEN ~/.secrets/vault-secrets/<host>-vault-admin-token.txt | cut -d= -f2)
 ```
 
 ## Token File Format
@@ -251,19 +231,17 @@ to revoke the old token on next rotation without needing the token value itself.
 
 KV v2, two namespaces under the `kv/` mount:
 
-### `kv/infrastructure/` — human-managed, imported from LabSecrets.yml
+### `kv/infrastructure/` — human-managed, imported from a YAML file
 
-Written by the `import` task. Mirrors the 3-level structure of `~/.secrets/LabSecrets.yml`:
+Written by the `import` task from a secrets file (e.g. `~/.secrets/LabSecrets.yml`):
 
 ```
-kv/infrastructure/dockarr/redis      → {password: ...}
-kv/infrastructure/dockarr/grafana    → {admin_user: ..., admin_password: ...}
-kv/infrastructure/mylab/anthropic    → {api_key: ...}
-kv/infrastructure/mylab/linode       → {token: ...}
-kv/infrastructure/matrix-web/synapse/bots/card-capture → {password: ...}
+kv/infrastructure/docker-host/redis    → {password: ...}
+kv/infrastructure/docker-host/grafana  → {admin_user: ..., admin_password: ...}
+kv/infrastructure/site/linode          → {token: ...}
 ```
 
-LabSecrets.yml structure → Vault path: `<host>: <service>: <key>: value` maps to
+File structure → Vault path: `<host>: <service>: <key>: value` maps to
 `kv/infrastructure/<host>/<service>` with each key as a field.
 
 ### `kv/runtime/` — machine-generated, written by Ansible configure tasks
@@ -273,8 +251,8 @@ imported from LabSecrets — these are credentials Ansible generates or reads
 from the running service:
 
 ```text
-kv/runtime/bot-test/card-capture/mongodb → {uri: ...}
-kv/runtime/bot-test/card-capture/rustfs  → {access_key: ..., secret_key: ...}
+kv/runtime/<host>/<app>/mongodb → {uri: ...}
+kv/runtime/<host>/<app>/rustfs  → {access_key: ..., secret_key: ...}
 ```
 
 ## Import Idempotency
@@ -309,18 +287,9 @@ kv/runtime/bot-test/card-capture/rustfs  → {access_key: ..., secret_key: ...}
 Drop a `.yml` file in `tasks/`. It becomes callable immediately:
 
 ```bash
-./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault <your_task>
+./svc-manage.sh -i inventory/hosts/<host>.yml hashivault <your_task>
 ```
 
 No changes to `main.yml`, `svc-manage.sh`, or any other file required.
 Examples of tasks that fit this pattern: `token_status`, `rotate_read_token`, `verify_token` —
 any operational, diagnostic, or maintenance action that isn't a state change.
-
-## Vault Topology
-
-| Host | Role | Status |
-|------|------|--------|
-| dockarr | Primary | Live |
-| truenas (`vault-true`) | Restore-test target (recovery, not failover); stopped + empty between tests | Tested 2026-12-03 |
-| jackbook15 (`vault-travel`) | Read-only travel copy on the MacBook, refreshed by backup → restore | Tested 2026-12-04 |
-| firefly/podma | Podman/RHEL effort | Deferred |

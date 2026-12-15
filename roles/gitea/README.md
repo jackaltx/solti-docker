@@ -8,24 +8,24 @@ Includes backup, restore, and migration tasks.
 ```bash
 # Deploy
 export GITEA_ADMIN_USER=jackaltx
-export GITEA_ADMIN_EMAIL=admin@jackaltx.com
+export GITEA_ADMIN_EMAIL=admin@example.com
 export GITEA_ADMIN_PASSWD='yourpassword'
-./svc-manage.sh -i inventory/hosts/dockarr.yml gitea deploy
+./svc-manage.sh -i inventory/hosts/<host>.yml gitea deploy
 
 # Verify
-./svc-manage.sh -i inventory/hosts/dockarr.yml gitea verify
+./svc-manage.sh -i inventory/hosts/<host>.yml gitea verify
 
 # Backup
-./svc-manage.sh -i inventory/hosts/truenas.yml gitea backup
+./svc-manage.sh -i inventory/hosts/<host>.yml gitea backup
 
 # Migrate backup to another host (zip must already be on target host)
-./svc-manage.sh -i inventory/hosts/dockarr.yml gitea migrate
+./svc-manage.sh -i inventory/hosts/<host>.yml gitea migrate
 
 # Remove (keep data)
-./svc-manage.sh -i inventory/hosts/dockarr.yml gitea remove
+./svc-manage.sh -i inventory/hosts/<host>.yml gitea remove
 
 # Remove including data
-DELETE_DATA=true ./svc-manage.sh -i inventory/hosts/dockarr.yml -y gitea remove
+DELETE_DATA=true ./svc-manage.sh -i inventory/hosts/<host>.yml -y gitea remove
 ```
 
 ## Inventory Requirements
@@ -60,7 +60,7 @@ Credentials are read from shell env vars at deploy time:
 
 ```bash
 export GITEA_ADMIN_USER=jackaltx
-export GITEA_ADMIN_EMAIL=admin@jackaltx.com
+export GITEA_ADMIN_EMAIL=admin@example.com
 export GITEA_ADMIN_PASSWD='yourpassword'
 ```
 
@@ -100,9 +100,9 @@ These are different operations — do not confuse them.
 - Use case: "I lost data, put it back"
 
 ```bash
-./svc-manage.sh -i inventory/hosts/truenas.yml gitea restore
+./svc-manage.sh -i inventory/hosts/<host>.yml gitea restore
 # or a specific file:
-./svc-manage.sh -i inventory/hosts/truenas.yml gitea restore \
+./svc-manage.sh -i inventory/hosts/<host>.yml gitea restore \
   -e gitea_restore_file=/path/to/gitea-DATE.zip
 ```
 
@@ -116,13 +116,13 @@ These are different operations — do not confuse them.
 
 ```bash
 # 1. Backup on source host
-./svc-manage.sh -i inventory/hosts/truenas.yml gitea backup
+./svc-manage.sh -i inventory/hosts/<host>.yml gitea backup
 
 # 2. Copy zip to target host manually (scp, rsync, etc.)
 #    Default location: {install_root}/Backups/gitea/
 
 # 3. Run migrate on target host
-./svc-manage.sh -i inventory/hosts/dockarr.yml gitea migrate
+./svc-manage.sh -i inventory/hosts/<host>.yml gitea migrate
 ```
 
 **The zip must already be on the target host.** The migrate task does not transfer files.
@@ -148,7 +148,7 @@ you can not use the newer database for this old Gitea release (331).
 Fix: pull the latest image on the target host before migrating.
 
 ```bash
-ssh dockarr "docker pull gitea/gitea:latest"
+ssh <host> "docker pull gitea/gitea:latest"
 # then redeploy or restart
 ```
 
@@ -176,16 +176,16 @@ Two env vars control what `remove` deletes beyond the container and compose file
 
 ```bash
 # Remove container + compose.yaml + secrets file (data preserved)
-./svc-manage.sh -i inventory/hosts/dockarr.yml -y gitea remove
+./svc-manage.sh -i inventory/hosts/<host>.yml -y gitea remove
 
 # Also delete Stacks/gitea/ (all runtime data — irreversible)
-DELETE_DATA=true ./svc-manage.sh -i inventory/hosts/dockarr.yml -y gitea remove
+DELETE_DATA=true ./svc-manage.sh -i inventory/hosts/<host>.yml -y gitea remove
 
 # Also remove the pulled Docker image
-DELETE_IMAGES=true ./svc-manage.sh -i inventory/hosts/dockarr.yml -y gitea remove
+DELETE_IMAGES=true ./svc-manage.sh -i inventory/hosts/<host>.yml -y gitea remove
 
 # Both together
-DELETE_DATA=true DELETE_IMAGES=true ./svc-manage.sh -i inventory/hosts/dockarr.yml -y gitea remove
+DELETE_DATA=true DELETE_IMAGES=true ./svc-manage.sh -i inventory/hosts/<host>.yml -y gitea remove
 ```
 
 `DELETE_DATA` and `DELETE_IMAGES` must be exported or prefixed on the command — they are
@@ -197,8 +197,8 @@ Backups are written to and read from `{install_root}/Backups/gitea/` by default:
 
 | Host | Path |
 |------|------|
-| dockarr | `~/Docker/Backups/gitea/` |
-| truenas | `/mnt/zpool/Docker/Backups/gitea/` |
+| regular host | `~/Docker/Backups/gitea/` (`<install_root>/Backups/gitea`) |
+| TrueNAS | `<install_root>/Backups/gitea/` under the pool, e.g. `/mnt/<pool>/Docker/Backups/gitea/` |
 
 Override with `-e gitea_backup_dir=/your/path` if needed.
 

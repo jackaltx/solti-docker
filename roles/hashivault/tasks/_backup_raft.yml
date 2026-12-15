@@ -7,7 +7,7 @@
 # Requires the admin token to be present (run rotate_admin_token first if needed).
 #
 # Usage:
-#   ./svc-manage.sh -i inventory/hosts/dockarr.yml hashivault backup
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml hashivault backup
 #
 # Variables:
 #   hashivault_backup_dir         - destination on the host (default: {install_root}/Backups/hashivault)

@@ -7,8 +7,8 @@
 #   raft  → _backup_raft.yml: online `vault operator raft snapshot save`.
 #
 # Usage:
-#   ./svc-manage.sh -i inventory/hosts/dockarr.yml -h dockarr hashivault backup
-#   ./svc-manage.sh -i inventory/hosts/dockarr.yml -h dockarr hashivault backup -e hashivault_backup_fetch=true
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml -h <host> hashivault backup
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml -h <host> hashivault backup -e hashivault_backup_fetch=true
 #
 # Variables:
 #   hashivault_backup_dir         - destination on the Vault host (default: {install_root}/Backups/hashivault)

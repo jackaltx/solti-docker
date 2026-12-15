@@ -10,32 +10,32 @@ with Traefik integration. The Redis port is bound to the host for services outsi
 source ~/.secrets/LabProvision
 
 # First time — create directories (one-time per host)
-./svc-manage.sh -i inventory/hosts/dockarr.yml redis prepare
+./svc-manage.sh -i inventory/hosts/<host>.yml redis prepare
 
 # Deploy (password pulled from Vault automatically)
-./svc-manage.sh -i inventory/hosts/dockarr.yml redis deploy
+./svc-manage.sh -i inventory/hosts/<host>.yml redis deploy
 
 # Verify — container running + redis-cli ping
-./svc-manage.sh -i inventory/hosts/dockarr.yml redis verify
+./svc-manage.sh -i inventory/hosts/<host>.yml redis verify
 
 # Backup — SAVE + copy dump.rdb to Backups/redis/ + fetch to controller
-./svc-manage.sh -i inventory/hosts/dockarr.yml redis backup
+./svc-manage.sh -i inventory/hosts/<host>.yml redis backup
 
 # Restore — stop container, replace dump.rdb from latest controller backup, start
-./svc-manage.sh -i inventory/hosts/dockarr.yml redis restore
+./svc-manage.sh -i inventory/hosts/<host>.yml redis restore
 # Restore from a specific backup file:
-./svc-manage.sh -i inventory/hosts/dockarr.yml redis restore \
-    -e redis_restore_file=~/.solti-docker/backups/redis/redis-dockarr-2026-09-05-1326.rdb
+./svc-manage.sh -i inventory/hosts/<host>.yml redis restore \
+    -e redis_restore_file=~/.solti-docker/backups/redis/redis-<host>-2026-09-05-1326.rdb
 
 # Verify backup — DESTRUCTIVE roundtrip test (FLUSHALL then restore)
 # Safe to run on instances with no live data; wipes and restores everything.
-./svc-manage.sh -i inventory/hosts/dockarr.yml redis verify_backup
+./svc-manage.sh -i inventory/hosts/<host>.yml redis verify_backup
 
 # Remove (preserves Stacks/ data)
-./svc-manage.sh -i inventory/hosts/dockarr.yml redis remove
+./svc-manage.sh -i inventory/hosts/<host>.yml redis remove
 
 # Remove including all data
-DELETE_DATA=true ./svc-manage.sh -i inventory/hosts/dockarr.yml redis remove
+DELETE_DATA=true ./svc-manage.sh -i inventory/hosts/<host>.yml redis remove
 ```
 
 ## Access
@@ -82,7 +82,7 @@ To load credentials into Vault, use the importer token and run `hashivault impor
 To expose on a specific host IP (e.g. for services on other VLANs):
 
 ```yaml
-# inventory/hosts/dockarr.yml — under the host entry
+# inventory/hosts/<host>.yml — under the host entry
 redis_host_address: "192.168.x.x"
 ```
 
@@ -108,6 +108,6 @@ The backup dir and files are chowned to `ansible_user` (svcadmin on TrueNAS) so 
 can read them — `fetch` does not support `become`.
 
 **`verify_backup` is destructive**: It runs `FLUSHALL SYNC` on the live instance. Safe on instances
-with no live data (fresh Redis, bot-test). Do not run against a Redis instance holding data you
+with no live data (a fresh Redis). Do not run against a Redis instance holding data you
 haven't separately backed up. The task includes a 5-second abort window and explicit log output
 at the FLUSHALL step.

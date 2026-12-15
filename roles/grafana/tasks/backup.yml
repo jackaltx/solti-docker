@@ -8,7 +8,7 @@
 # Restore: stop container, untar over Stacks/grafana/, fix ownership, start.
 #
 # Usage:
-#   ./svc-manage.sh -i inventory/hosts/dockarr.yml grafana backup
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml grafana backup
 #
 # Variables:
 #   grafana_backup_dir          - destination on the host (default: {install_root}/Backups/grafana)

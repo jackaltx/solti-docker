@@ -8,7 +8,7 @@
 # For selective bucket data pulls, use the snapshot task instead.
 #
 # Usage:
-#   ./svc-manage.sh -i inventory/hosts/dockarr.yml rustfs backup
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml rustfs backup
 #
 # Variables:
 #   rustfs_backup_dir          - destination on the host (default: {install_root}/Backups/rustfs)

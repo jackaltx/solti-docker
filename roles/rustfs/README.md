@@ -10,23 +10,23 @@ API port is optionally exposed on the host for direct S3 access. Console is Trae
 source ~/.secrets/LabProvision
 
 # First time — create directories (one-time per host)
-./svc-manage.sh -i inventory/hosts/dockarr.yml rustfs prepare
+./svc-manage.sh -i inventory/hosts/<host>.yml rustfs prepare
 
 # Deploy (root credentials pulled from Vault automatically)
-./svc-manage.sh -i inventory/hosts/dockarr.yml rustfs deploy
+./svc-manage.sh -i inventory/hosts/<host>.yml rustfs deploy
 
 # Verify — container running + API health check
-./svc-manage.sh -i inventory/hosts/dockarr.yml rustfs verify
+./svc-manage.sh -i inventory/hosts/<host>.yml rustfs verify
 
 # Configure per-bot IAM users + scoped bucket policies (requires write token)
-export VAULT_WRITE_TOKEN=$(grep '^TOKEN=' ~/.secrets/vault-secrets/dockarr-vault-importer-token.txt | cut -d= -f2)
-./svc-manage.sh -i inventory/hosts/bot-test.yml rustfs configure
+export VAULT_WRITE_TOKEN=$(grep '^TOKEN=' ~/.secrets/vault-secrets/<host>-vault-importer-token.txt | cut -d= -f2)
+./svc-manage.sh -i inventory/hosts/<host>.yml rustfs configure
 
 # Remove (preserves Stacks/ data)
-./svc-manage.sh -i inventory/hosts/dockarr.yml rustfs remove
+./svc-manage.sh -i inventory/hosts/<host>.yml rustfs remove
 
 # Remove including all stored objects
-DELETE_DATA=true ./svc-manage.sh -i inventory/hosts/dockarr.yml rustfs remove
+DELETE_DATA=true ./svc-manage.sh -i inventory/hosts/<host>.yml rustfs remove
 ```
 
 ## Access
@@ -40,8 +40,8 @@ DELETE_DATA=true ./svc-manage.sh -i inventory/hosts/dockarr.yml rustfs remove
 Configure the `mc` CLI client:
 
 ```bash
-mc alias set dockarr https://rustfs.example.com <access_key> <secret_key>
-mc ls dockarr/
+mc alias set myrustfs https://rustfs.example.com <access_key> <secret_key>
+mc ls myrustfs/
 ```
 
 ## Credentials
@@ -57,7 +57,7 @@ Future: bot-name becomes a Matrix room ID when per-room instances are deployed.
 Writing requires a token with KV write permission — set `VAULT_WRITE_TOKEN` before running configure:
 
 ```bash
-export VAULT_WRITE_TOKEN=$(grep '^TOKEN=' ~/.secrets/vault-secrets/dockarr-vault-importer-token.txt | cut -d= -f2)
+export VAULT_WRITE_TOKEN=$(grep '^TOKEN=' ~/.secrets/vault-secrets/<host>-vault-importer-token.txt | cut -d= -f2)
 ```
 
 If `VAULT_WRITE_TOKEN` is not set, the task falls back to `VAULT_TOKEN` (which will 403 on write).
@@ -94,7 +94,7 @@ Re-running after a rustfs wipe will reuse existing Vault credentials and re-appl
 To expose on the host network (for services outside Docker):
 
 ```yaml
-# inventory/hosts/dockarr.yml — under the host entry
+# inventory/hosts/<host>.yml — under the host entry
 rustfs_host_address: "192.168.x.x"
 ```
 

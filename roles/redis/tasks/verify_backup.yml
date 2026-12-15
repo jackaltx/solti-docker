@@ -16,7 +16,7 @@
 #   7. Clean up test keys
 #
 # Usage:
-#   ./svc-manage.sh -i inventory/hosts/dockarr.yml redis verify_backup
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml redis verify_backup
 
 - name: Warn about destructive operation
   ansible.builtin.debug:

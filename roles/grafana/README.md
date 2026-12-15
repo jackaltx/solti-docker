@@ -13,7 +13,7 @@ This role's `prepare.yml` handles it by running `chown -R 472:472` on the
 stack directory after `_base/prepare` creates it.
 
 If you ever see grafana restarting with `ExitCode: 1` right after deploy, check
-ownership first: `ssh dockarr ls -lan ~/Docker/Stacks/grafana/`
+ownership first: `ssh <host> ls -lan ~/Docker/Stacks/grafana/`
 
 ## Variables
 
@@ -41,5 +41,5 @@ The token lives in `/etc/default/telegraf` on the monitoring host as the `LOCALH
 ```bash
 export GRAFANA_ADMIN_USER=admin
 export GRAFANA_ADMIN_PASSWORD=yourpassword
-./svc-manage.sh -i inventory/hosts/dockarr.yml grafana deploy
+./svc-manage.sh -i inventory/hosts/<host>.yml grafana deploy
 ```

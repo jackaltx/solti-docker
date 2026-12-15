@@ -2,9 +2,37 @@
 
 Ansible collection for managing Docker Compose services using the SOLTI state-machine pattern.
 
-Refactored from [lab-docker-stack](https://github.com/jackaltx/true-lab-docker-stack) to eliminate
-configuration drift across multiple hosts via Ansible push-configuration. Each service is a role;
-Ansible templates `compose.yaml` and secrets with literal paths, then runs `docker compose up`.
+Each service is a role: Ansible templates its `compose.yaml` and secrets file with literal paths,
+then runs `docker compose up`. Every role has the same lifecycle (prepare, deploy, verify, remove)
+and most add backup and restore. Built to end configuration drift between Docker hosts.
+
+## Install from Galaxy
+
+```bash
+ansible-galaxy collection install jackaltx.solti_docker
+```
+
+```yaml
+- hosts: docker_hosts
+  roles:
+    - role: jackaltx.solti_docker.traefik     # first: creates the shared networks
+    - role: jackaltx.solti_docker.redis
+  tasks:
+    - name: Verify redis
+      ansible.builtin.include_role:
+        name: jackaltx.solti_docker.redis
+        tasks_from: verify.yml
+```
+
+`playbooks/prepare-docker-host.yml` (Docker CE, compose and buildx on Debian/Ubuntu, the deploy
+user in the `docker` group) ships with the collection:
+
+```bash
+ansible-playbook -K -i <inventory> --limit <host> \
+  ~/.ansible/collections/ansible_collections/jackaltx/solti_docker/playbooks/prepare-docker-host.yml
+```
+
+The rest of this README covers working from a clone of the repo with `svc-manage.sh`.
 
 ## Quick Start
 
@@ -35,21 +63,23 @@ cp inventory/_example.yml inventory/hosts/myhost.yml
   `rotate_token`, ... Adding an operational task means dropping a file in `tasks/`.
 
 Run `./svc-manage.sh` with no arguments for the full usage and service list.
-`manage-svc-OLD.sh` and `svc-exec-OLD.sh` are the superseded scripts, kept for reference.
 
 ## Services
 
-One role per service in [roles/](roles/):
+One role per service in [roles/](roles/). The Galaxy package ships the roles the molecule
+tests cover, plus `_base` and `traefik`:
 
-| Area | Roles |
+| Area | Roles in the package |
 | --- | --- |
 | Ingress | `traefik` (creates the `backend_storage` / `backend_media` networks; deploy first) |
 | Secrets | `hashivault` (deploy → initialize → unseal → configure; backup / restore / verify_restore) |
-| Data | `redis`, `mongodb`, `minio`, `rustfs` |
-| Dev tools | `gitea`, `cyberchef`, `it-tools`, `obsidian` |
-| Ops / dashboards | `grafana`, `dozzle`, `dockhand`, `arcane`, `homarr` |
-| Media | `jellyfin`, `arr-stack`, `vpn-torrent` |
-| Other | `conduit`, `freshrss`, `ladder` |
+| Data | `redis`, `mongodb`, `rustfs` |
+| Dev tools | `gitea`, `cyberchef`, `it-tools` |
+| Ops | `grafana`, `dozzle` |
+| Other | `freshrss`, `ladder` |
+
+In the repo only (not tested, not packaged): `arcane`, `arr-stack`, `conduit`, `dockhand`,
+`homarr`, `jellyfin`, `minio`, `obsidian`, `vpn-torrent`.
 
 `_base` holds the shared prepare / secrets / compose-deploy tasks every role includes.
 Roles with a `README.md` document their variables, credentials and gotchas
@@ -107,3 +137,20 @@ fixes data dropped in by a migration). On macOS hosts the chown is skipped; OrbS
 sharing lets the container write regardless.
 See [roles/grafana/README.md](roles/grafana/README.md) and
 [roles/rustfs/README.md](roles/rustfs/README.md) for examples.
+
+## Testing
+
+`molecule/proxmox-clone` tests the packaged roles on a fresh Debian 12 or 13 VM per run: a linked
+clone of the latest template on a Proxmox node, prepared with `prepare-docker-host.yml`, destroyed
+afterwards. Services are reached by published ports (`docker_ingress: ports`), so no Traefik or DNS.
+
+```bash
+./run-proxmox-tests.sh                    # Debian 12, all tested services
+./run-proxmox-tests.sh -d debian13 -s redis,gitea
+```
+
+Clone slots (node, VMID, IP, size) come from a private file named by `CLONE_SLOTS_FILE`; see
+`molecule/proxmox-clone/clone-slots.example.yml`. Each service's result is written as a run record
+(`verify_output/runs/<run_id>/<platform>.json`) and, when `OBSIDIAN_VAULT` is set, as Obsidian
+notes. `VERIFY_FAIL_SERVICE=<svc>` injects a failure to test that path.
+

@@ -8,7 +8,7 @@ hashivault_host: "vault"
 hashivault_api_port: 8200
 hashivault_cluster_port: 8201
 
-# Exposure. Defaults = behind Traefik on backend_storage, no host port (dockarr, TrueNAS).
+# Exposure. Defaults = behind Traefik on backend_storage, no host port.
 # Derived from docker_ingress (traefik | orbstack | ports); each can still be overridden.
 # Laptop clone: docker_ingress: ports → 127.0.0.1:8200 (reachable only from that machine)
 hashivault_ingress: "{{ docker_ingress | default('traefik') }}"

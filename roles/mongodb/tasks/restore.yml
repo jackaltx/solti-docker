@@ -7,9 +7,9 @@
 # Restores second_brain and any other app databases cleanly into the destination's auth.
 #
 # Usage:
-#   ./svc-manage.sh -i inventory/hosts/dockarr.yml mongodb restore
-#   ./svc-manage.sh -i inventory/hosts/dockarr.yml mongodb restore \
-#       -e mongodb_restore_file=~/.solti-docker/backups/mongodb/mongodb-bot-test-2026-09-04-1234.archive.gz
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml mongodb restore
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml mongodb restore \
+#       -e mongodb_restore_file=~/.solti-docker/backups/mongodb/mongodb-<host>-2026-09-04-1234.archive.gz
 #
 # Variables:
 #   mongodb_backup_local_dir  - controller-side backup dir (default: ~/.solti-docker/backups/mongodb)
@@ -115,4 +115,4 @@
     msg:
       - "Restored from: {{ _restore_file }}"
       - "second_brain check: {{ _verify.stdout | default('(not found — may be expected if source had no second_brain)') }}"
-      - "Run verify: ./svc-manage.sh -i inventory/hosts/dockarr.yml mongodb verify"
+      - "Run verify: ./svc-manage.sh -i inventory/hosts/<host>.yml mongodb verify"

@@ -2,12 +2,12 @@
 # Install root — override per host in group_vars
 install_root: "{{ ansible_user_dir }}/Docker"
 
-# Ownership — on dockarr ansible_user owns everything;
+# Ownership — on a regular Docker host ansible_user owns everything;
 # on TrueNAS override to "568"/"568" for the apps user.
 install_root_owner: "{{ ansible_user }}"
 install_root_group: "{{ ansible_user }}"
 
-# Set true in group_vars/truenas.yml — docker commands need sudo there
+# Set true for hosts where docker commands need sudo (e.g. TrueNAS)
 docker_become: false
 
 # Set true for a macOS host running OrbStack (or Docker Desktop).
@@ -19,7 +19,7 @@ docker_become: false
 docker_host_macos: false
 
 # How services are reached on this host (set per host in inventory):
-#   traefik  — external backend_storage network + traefik.* labels (dockarr, truenas)
+#   traefik  — external backend_storage network + traefik.* labels
 #   orbstack — no network; OrbStack serves http://<svc_host>.local and <container>.orb.local
 #   ports    — no network; ports published as <svc>_publish (e.g. "127.0.0.1:8000")
 # Roles read it as `docker_ingress | default('traefik')`: _base defaults are not loaded

@@ -7,21 +7,21 @@ The MongoDB port is not exposed to the host by default — services connect via 
 
 ```bash
 # First time — create directories (one-time per host)
-./svc-manage.sh -i inventory/hosts/dockarr.yml mongodb prepare
+./svc-manage.sh -i inventory/hosts/<host>.yml mongodb prepare
 
 # Deploy
 export MONGODB_ROOT_USER=jackaltx
 export MONGODB_ROOT_PASSWORD=yourpassword
-./svc-manage.sh -i inventory/hosts/dockarr.yml mongodb deploy
+./svc-manage.sh -i inventory/hosts/<host>.yml mongodb deploy
 
 # Verify — container running + mongosh ping
-./svc-manage.sh -i inventory/hosts/dockarr.yml mongodb verify
+./svc-manage.sh -i inventory/hosts/<host>.yml mongodb verify
 
 # Remove (preserves Stacks/ data)
-./svc-manage.sh -i inventory/hosts/dockarr.yml mongodb remove
+./svc-manage.sh -i inventory/hosts/<host>.yml mongodb remove
 
 # Remove including all databases
-DELETE_DATA=true ./svc-manage.sh -i inventory/hosts/dockarr.yml mongodb remove
+DELETE_DATA=true ./svc-manage.sh -i inventory/hosts/<host>.yml mongodb remove
 ```
 
 ## Access
@@ -69,7 +69,7 @@ export MONGODB_ROOT_PASSWORD=yourpassword
 To expose MongoDB on the host for external connections:
 
 ```yaml
-# inventory/hosts/dockarr.yml — under the host entry
+# inventory/hosts/<host>.yml — under the host entry
 mongodb_host_port: "127.0.0.1:27017"
 ```
 
@@ -88,7 +88,7 @@ is root-owned (e.g. after a manual docker run), MongoDB will fail to start. Fix:
 image default `ME_CONFIG_MONGODB_URL=mongodb://mongo:27017`, can't resolve `mongo`, and
 loops on `Name does not resolve`. The same template also runs the UI with
 `ME_CONFIG_BASICAUTH=false` + `ENABLE_ADMIN=true` behind Traefik, which gives unauthenticated
-root access to MongoDB. A mongo-express crash loop also took down bot-test's host networking
+root access to MongoDB. A mongo-express crash loop also took down the host's networking
 (2026-09). To revive it, set `ME_CONFIG_MONGODB_URL` with URL-encoded credentials and
 `?authSource=admin`, enable basic auth from Vault, and pin the image tag.
 

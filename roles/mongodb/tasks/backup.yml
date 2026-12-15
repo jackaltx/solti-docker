@@ -5,8 +5,8 @@
 # Restores with: mongorestore --archive=<file> --gzip --drop
 #
 # Usage:
-#   ./svc-manage.sh -i inventory/hosts/bot-test.yml mongodb backup
-#   ./svc-manage.sh -i inventory/hosts/dockarr.yml mongodb backup
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml mongodb backup
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml mongodb backup
 #
 # Variables:
 #   mongodb_backup_dir          - destination on the host (default: {install_root}/Backups/mongodb)
@@ -96,4 +96,4 @@
     msg:
       - "Archive on host: {{ _backup_dir }}/{{ _dump_file }}"
       - "Archive on controller: {{ _local_dir }}/{{ _dump_file }}"
-      - "Restore: ./svc-manage.sh -i inventory/hosts/dockarr.yml mongodb restore"
+      - "Restore: ./svc-manage.sh -i inventory/hosts/<host>.yml mongodb restore"

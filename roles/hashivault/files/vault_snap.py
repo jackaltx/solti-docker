@@ -4,7 +4,7 @@
 usage: vault_snap.py snap <addr> <outfile|->     (token from VAULT_TOKEN; "-" = JSON to stdout)
        vault_snap.py diff <a.json> <b.json>
 
-Shipped with the hashivault role (backup.yml / verify_restore.yml); also at solti-dev bin/vault-snap.py.
+Shipped with the hashivault role (backup.yml / verify_restore.yml).
 
 Sensitivity (for disclosure decisions):
   Code    - NOT sensitive. Generic; no hosts, tokens or lab specifics. Safe to publish.
