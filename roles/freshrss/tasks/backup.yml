@@ -6,8 +6,8 @@
 # Skips nothing — full stack dir.
 #
 # Usage:
-#   ./svc-manage.sh -i inventory/hosts/truenas.yml freshrss backup
-#   ./svc-manage.sh -i inventory/hosts/dockarr.yml freshrss backup
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml freshrss backup
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml freshrss backup
 #
 # Variables:
 #   freshrss_backup_dir        - archive destination on host  (default: {install_root}/Backups/freshrss)
@@ -94,4 +94,4 @@
     msg:
       - "Archive on host: {{ _backup_dir }}/{{ _backup_file }}"
       - "Archive on controller: {{ _local_dir }}/{{ _backup_file }}"
-      - "Restore: ./svc-manage.sh -i inventory/hosts/dockarr.yml freshrss restore"
+      - "Restore: ./svc-manage.sh -i inventory/hosts/<host>.yml freshrss restore"

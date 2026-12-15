@@ -5,6 +5,11 @@
     name: mongodb
   register: mongodb_info
 
+- name: Assert mongodb container exists
+  ansible.builtin.assert:
+    that: mongodb_info.exists
+    fail_msg: "mongodb container not found (not deployed, or removed)"
+
 - name: Assert mongodb is running
   ansible.builtin.assert:
     that: mongodb_info.container.State.Status == 'running'

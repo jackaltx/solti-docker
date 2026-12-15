@@ -1,0 +1,39 @@
+---
+# Services the molecule scenarios can test (single source: run-proxmox-tests.sh reads the keys).
+#
+#   role          role directory under roles/
+#   after_deploy  task files run (tasks_from) after deploy, in order, e.g. Vault init/unseal
+#   http          URL checked from the host itself after verify (docker_ingress: ports binds 127.0.0.1)
+#
+# A fresh clone has no Traefik and no public DNS. `docker_ingress: ports` roles get an http
+# check on 127.0.0.1; the others attach to backend_storage / backend_media (created in
+# prepare) and are checked by their tasks/verify.yml from inside the container.
+# Not here: traefik (DNS + certs), vpn-torrent / arr-stack / jellyfin (credentials, media),
+# minio (rustfs is the S3 store tested), arcane / dockhand (not needed).
+test_services:
+  cyberchef:
+    role: cyberchef
+    http: "http://127.0.0.1:8000/"
+  it-tools:
+    role: it-tools
+    http: "http://127.0.0.1:80/"
+  hashivault:
+    role: hashivault
+    after_deploy: [initialize, configure]
+    http: "http://127.0.0.1:8200/v1/sys/health"
+  redis:
+    role: redis
+  mongodb:
+    role: mongodb
+  rustfs:
+    role: rustfs
+  gitea:
+    role: gitea
+  grafana:
+    role: grafana
+  dozzle:
+    role: dozzle
+  ladder:
+    role: ladder
+  freshrss:
+    role: freshrss

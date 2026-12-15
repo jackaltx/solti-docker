@@ -11,8 +11,8 @@
 #           VAULT_WRITE_TOKEN for writing new credentials to Vault
 #
 # Usage:
-#   export VAULT_WRITE_TOKEN=$(grep '^TOKEN=' ~/.secrets/vault-secrets/dockarr-vault-importer-token.txt | cut -d= -f2)
-#   ./svc-manage.sh -i inventory/hosts/bot-test.yml mongodb configure
+#   export VAULT_WRITE_TOKEN=$(grep '^TOKEN=' ~/.secrets/vault-secrets/<host>-vault-importer-token.txt | cut -d= -f2)
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml mongodb configure
 #
 # Variables:
 #   mongodb_bot_users  - list of {name, database, roles} defining per-bot users

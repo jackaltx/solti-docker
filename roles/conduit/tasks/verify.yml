@@ -5,6 +5,11 @@
     name: conduit
   register: conduit_info
 
+- name: Assert conduit container exists
+  ansible.builtin.assert:
+    that: conduit_info.exists
+    fail_msg: "conduit container not found (not deployed, or removed)"
+
 - name: Assert conduit is running
   ansible.builtin.assert:
     that: conduit_info.container.State.Status == 'running'

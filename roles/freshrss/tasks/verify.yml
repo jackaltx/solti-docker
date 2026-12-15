@@ -5,6 +5,11 @@
     name: freshrss
   register: freshrss_info
 
+- name: Assert freshrss container exists
+  ansible.builtin.assert:
+    that: freshrss_info.exists
+    fail_msg: "freshrss container not found (not deployed, or removed)"
+
 - name: Assert freshrss is running
   ansible.builtin.assert:
     that: freshrss_info.container.State.Status == 'running'

@@ -12,7 +12,7 @@ mongodb_image: "mongo:{{ mongodb_version }}"
 mongodb_express_image: "mongo-express:{{ mongodb_express_version }}"
 
 # Credentials via shell env: export MONGODB_ROOT_USER=... MONGODB_ROOT_PASSWORD=...
-mongodb_root_user: "{{ lookup('env', 'MONGODB_ROOT_USER') | default('mongoadmin') }}"
+mongodb_root_user: "{{ lookup('env', 'MONGODB_ROOT_USER') | default('mongoadmin', true) }}"
 mongodb_root_password: "{{ lookup('env', 'MONGODB_ROOT_PASSWORD') }}"
 
 # Per-bot scoped users — override in group_vars/mongodb_svc.yml

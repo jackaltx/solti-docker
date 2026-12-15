@@ -1,12 +1,12 @@
 ---
 # FreshRSS restore from a backup produced by backup.yml.
 # Copies archive from controller to destination host, extracts into Stacks/.
-# Handles uid shift: TrueNAS (568) → dockarr (service_puid, default 1000).
+# Handles uid shift, e.g. a TrueNAS apps user (568) → service_puid (default 1000).
 #
 # Usage:
-#   ./svc-manage.sh -i inventory/hosts/dockarr.yml freshrss restore
-#   ./svc-manage.sh -i inventory/hosts/dockarr.yml freshrss restore \
-#       -e freshrss_restore_file=~/.solti-docker/backups/freshrss/freshrss-truenas-2026-09-04-1234.tar.gz
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml freshrss restore
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml freshrss restore \
+#       -e freshrss_restore_file=~/.solti-docker/backups/freshrss/freshrss-<host>-2026-09-04-1234.tar.gz
 #
 # Variables:
 #   freshrss_backup_local_dir  - controller-side backup dir (default: ~/.solti-docker/backups/freshrss)
@@ -68,20 +68,20 @@
   failed_when: false
 
 - name: Remove existing stack directory contents
-  become: true
+  become: "{{ not (docker_host_macos | default(false)) }}"
   ansible.builtin.file:
     path: "{{ _stack_dir }}"
     state: absent
 
 - name: Recreate stack directory
-  become: true
+  become: "{{ not (docker_host_macos | default(false)) }}"
   ansible.builtin.file:
     path: "{{ _stack_dir }}"
     state: directory
     mode: "0755"
 
 - name: Extract archive into Stacks/
-  become: true
+  become: "{{ not (docker_host_macos | default(false)) }}"
   ansible.builtin.command:
     cmd: >-
       tar xzf {{ install_root }}/Backups/freshrss/{{ _restore_file | basename }}
@@ -89,12 +89,13 @@
   changed_when: true
 
 - name: Fix ownership to service_puid:service_pgid
-  become: true
+  become: "{{ not (docker_host_macos | default(false)) }}"
   ansible.builtin.file:
     path: "{{ _stack_dir }}"
     owner: "{{ service_puid }}"
     group: "{{ service_pgid }}"
     recurse: true
+  when: not (docker_host_macos | default(false))
 
 - name: Start freshrss container
   become: "{{ docker_become }}"
@@ -109,4 +110,4 @@
       - "Restored from: {{ _restore_file }}"
       - "Stack dir: {{ _stack_dir }}"
       - "Ownership set to {{ service_puid }}:{{ service_pgid }}"
-      - "Run verify to confirm: ./svc-manage.sh -i inventory/hosts/dockarr.yml freshrss verify"
+      - "Run verify to confirm: ./svc-manage.sh -i inventory/hosts/<host>.yml freshrss verify"

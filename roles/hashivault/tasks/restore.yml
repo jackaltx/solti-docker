@@ -1,0 +1,187 @@
+---
+# Restore a file-storage backup (from backup.yml) into this host's Vault, then verify it.
+# The restored Vault is a full copy: same secrets, policies, tokens and UNSEAL KEYS as the source.
+#
+# Usage (archive path is on the CONTROLLER; its .manifest.json must sit beside it):
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml -h <host> hashivault restore
+#   ./svc-manage.sh ... hashivault restore -e hashivault_restore_file=~/vault-backups/vault-filedata-<ts>.tar.gz
+#   ./svc-manage.sh ... hashivault restore -e hashivault_restore_replace=true    # refresh an existing copy
+#
+# Safety:
+#   - Refuses a non-empty data/ unless hashivault_restore_replace=true; then the old data/ is moved
+#     aside to data.replaced-<ts>/ (kept, delete it yourself).
+#   - Refuses to run against more than one host.
+#   - The hashivault container must already exist (deploy first). It is left running and unsealed.
+#
+# The source host comes from the manifest (source_host); restore then unseals with the SOURCE's keys
+# ({vault_unseal_keys_dir}/<source>-vault-keys.json) and checks with the SOURCE's admin token.
+# Override: -e vault_keys_file=/path/to/keys.json (extra vars win), -e hashivault_restore_source=<host>.
+
+- name: Refuse to restore into more than one Vault per run
+  ansible.builtin.assert:
+    that: ansible_play_hosts_all | length == 1
+    fail_msg: "restore targets {{ ansible_play_hosts_all }}; run it for one host (-h <host>)"
+  run_once: true
+
+- name: Refuse non-file storage
+  ansible.builtin.assert:
+    that: vault_storage_type == 'file'
+    fail_msg: "restore.yml handles file storage only (this host: {{ vault_storage_type }})"
+
+- name: Find newest backup on controller
+  delegate_to: localhost
+  become: false
+  ansible.builtin.find:
+    paths: "{{ hashivault_backup_fetch_dir }}"
+    patterns: "vault-filedata-*.tar.gz"
+  register: _found
+  when: hashivault_restore_file is not defined
+
+- name: Set restore source
+  ansible.builtin.set_fact:
+    _restore_file: >-
+      {{ hashivault_restore_file | default((_found.files | sort(attribute='mtime') | last).path
+         if (_found.files | default([])) | length > 0 else '') | expanduser }}
+
+- name: Set restore facts
+  ansible.builtin.set_fact:
+    _restore_manifest: "{{ _restore_file | regex_replace('\\.tar\\.gz$', '.manifest.json') }}"
+    _restore_ts: "{{ now(fmt='%Y-%m-%d-%H%M%S') }}"
+    _data_dir: "{{ service_properties.stack_dir }}/data"
+    _as_root: "{{ docker_become or not (docker_host_macos | default(false)) }}"
+
+- name: Check archive and manifest exist on controller
+  delegate_to: localhost
+  become: false
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: ["{{ _restore_file }}", "{{ _restore_manifest }}"]
+  register: _src_stat
+
+- name: Fail if archive or manifest missing
+  ansible.builtin.fail:
+    msg: "Missing on controller: {{ _src_stat.results | rejectattr('stat.exists') | map(attribute='item') | list }}"
+  when: _restore_file == '' or (_src_stat.results | rejectattr('stat.exists') | list | length > 0)
+
+- name: Read manifest
+  delegate_to: localhost
+  become: false
+  ansible.builtin.slurp:
+    src: "{{ _restore_manifest }}"
+  register: _manifest_raw
+
+- name: Set source host (from manifest, or -e hashivault_restore_source=<host>)
+  ansible.builtin.set_fact:
+    _restore_source: "{{ hashivault_restore_source | default((_manifest_raw.content | b64decode | from_json).source_host | default('')) }}"
+
+- name: Fail if source host unknown
+  ansible.builtin.fail:
+    msg: "Manifest has no source_host (older backup); pass -e hashivault_restore_source=<source inventory host>"
+  when: _restore_source == ''
+
+- name: Use the source Vault's unseal keys and admin token
+  ansible.builtin.set_fact:
+    vault_keys_file: "{{ vault_unseal_keys_dir }}/{{ _restore_source }}-vault-keys.json"
+    _snapshot_token_file: "{{ vault_keys_output_dir }}/{{ _restore_source }}-vault-admin-token.txt"
+
+- name: Check hashivault container exists
+  become: "{{ docker_become }}"
+  community.docker.docker_container_info:
+    name: hashivault
+  register: _ctr
+
+- name: Fail if container does not exist
+  ansible.builtin.fail:
+    msg: "No hashivault container on {{ inventory_hostname }}; run 'hashivault deploy' first"
+  when: not _ctr.exists
+
+- name: Look for existing data
+  become: "{{ _as_root }}"
+  ansible.builtin.find:
+    paths: "{{ _data_dir }}"
+    file_type: any
+    hidden: true
+  register: _existing
+
+- name: Refuse non-empty target
+  ansible.builtin.fail:
+    msg: >-
+      {{ _data_dir }} is not empty ({{ _existing.matched }} entries). Refusing to overwrite.
+      Use -e hashivault_restore_replace=true to move it aside and restore.
+  when: _existing.matched > 0 and not (hashivault_restore_replace | bool)
+
+- name: Confirm restore plan
+  ansible.builtin.debug:
+    msg:
+      - "Restoring {{ _restore_file | basename }} (from {{ _restore_source }}) into {{ inventory_hostname }}:{{ _data_dir }}"
+      - "{{ ('Existing data (' ~ _existing.matched ~ ' entries) moves to data.replaced-' ~ _restore_ts) if _existing.matched > 0 else 'Target is empty' }}"
+
+- name: Stop Vault
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker stop -t 30 hashivault
+  changed_when: true
+
+- name: Move existing data aside
+  become: "{{ _as_root }}"
+  ansible.builtin.command:
+    cmd: mv {{ _data_dir }} {{ _data_dir }}.replaced-{{ _restore_ts }}
+  when: _existing.matched > 0
+  changed_when: true
+
+- name: Create temp file for archive on target
+  ansible.builtin.tempfile:
+    state: file
+    suffix: .tar.gz
+  register: _tmp_archive
+
+- name: Copy archive to target
+  ansible.builtin.copy:
+    src: "{{ _restore_file }}"
+    dest: "{{ _tmp_archive.path }}"
+    mode: "0600"
+
+- name: Extract archive (contains data/)
+  become: "{{ _as_root }}"
+  ansible.builtin.command:
+    cmd: tar -C {{ service_properties.stack_dir }} -xzf {{ _tmp_archive.path }}
+  changed_when: true
+
+- name: Remove temp archive
+  ansible.builtin.file:
+    path: "{{ _tmp_archive.path }}"
+    state: absent
+
+- name: Set data ownership to uid 100 (Vault user)
+  become: true
+  ansible.builtin.file:
+    path: "{{ _data_dir }}"
+    owner: "100"
+    group: "1000"
+    recurse: true
+  when: not (docker_host_macos | default(false))
+
+- name: Start Vault
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker start hashivault
+  changed_when: true
+
+- name: Wait for Vault API
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: docker exec -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }} hashivault vault status -format=json
+  register: _restore_status
+  until: _restore_status.rc in [0, 2]
+  retries: 15
+  delay: 2
+  changed_when: false
+  failed_when: _restore_status.rc not in [0, 2]
+
+- name: Unseal restored Vault (source keys)
+  ansible.builtin.include_tasks: unseal.yml
+
+- name: Verify restore against manifest
+  ansible.builtin.include_tasks: verify_restore.yml
+  vars:
+    hashivault_restore_manifest: "{{ _restore_manifest }}"

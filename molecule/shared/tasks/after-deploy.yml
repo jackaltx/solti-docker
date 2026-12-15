@@ -1,0 +1,9 @@
+---
+# One service's after_deploy task files, in order (tasks_from). Input: svc.
+- name: "{{ svc }} | after deploy"
+  ansible.builtin.include_role:
+    name: "{{ test_services[svc].role }}"
+    tasks_from: "{{ task_file }}"
+  loop: "{{ test_services[svc].after_deploy | default([]) }}"
+  loop_control:
+    loop_var: task_file

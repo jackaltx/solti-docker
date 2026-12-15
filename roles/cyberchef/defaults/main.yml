@@ -6,6 +6,11 @@ cyberchef_freeze: false
 cyberchef_image: "mpepping/cyberchef:{{ cyberchef_version }}"
 cyberchef_host: "cyberchef"
 
+# Ingress: traefik (default) | orbstack | ports — see docker_ingress in _base/defaults
+cyberchef_ingress: "{{ docker_ingress | default('traefik') }}"
+cyberchef_port: 8000
+cyberchef_publish: "{{ '127.0.0.1:' ~ cyberchef_port if cyberchef_ingress == 'ports' else '' }}"
+
 service_properties:
   name: "cyberchef"
   freeze: "{{ cyberchef_freeze }}"
@@ -14,8 +19,7 @@ service_properties:
   secrets_file: "{{ install_root }}/Secrets/cyberchef.env"
   container_names:
     - "cyberchef"
-  compose_networks:
-    - "backend_storage"
+  compose_networks: "{{ ['backend_storage'] if cyberchef_ingress == 'traefik' else [] }}"
   dirs: []
   delete_data: "{{ lookup('env', 'DELETE_DATA') | default(false) | bool }}"
   delete_images: "{{ lookup('env', 'DELETE_IMAGES') | default(false) | bool }}"

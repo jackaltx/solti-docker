@@ -149,6 +149,21 @@ prompt_user() {
 
 probe_sudo() {
     local target="$1"
+    # Host opted out of sudo (e.g. macOS: everything runs as the user) — don't probe or prompt.
+    if ansible-inventory -i "${INVENTORY}" --host "${target}" 2>/dev/null \
+        | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("ansible_become") is False else 1)'; then
+        echo "ansible_become: false on ${target} — running without sudo" >&2
+        return 0
+    fi
+    # A --become-password-file in the extra args wins: adding --ask-become-pass
+    # as well makes ansible-playbook refuse to run (docs/Fix-manage-svc.md).
+    local a
+    for a in "${EXTRA_ARGS[@]}"; do
+        if [[ "$a" == --become-password-file* || "$a" == --become-pass-file* ]]; then
+            echo "--become"
+            return
+        fi
+    done
     echo "Probing sudo on ${target}..." >&2
     if ansible -i "${INVENTORY}" "${target}" -m shell -a "sudo -n true" &>/dev/null; then
         echo "NOPASSWD — no password needed" >&2
@@ -213,6 +228,20 @@ EXTRA_ARGS=("$@")
 is_service_valid "$SERVICE" || { echo "Error: unknown service '${SERVICE}'"; usage; }
 [[ -n "$INVENTORY" ]] || { echo "Error: inventory required — use -i INVENTORY or set SOLTI_INVENTORY env var"; exit 1; }
 [[ -f "$INVENTORY" || -d "$INVENTORY" ]] || { echo "Error: inventory not found: ${INVENTORY}"; exit 1; }
+
+# Vault lookups need hvac, which system Ansible usually lacks — the error then is an
+# obscure "failed to import hvac" mid-run. Require an active venv up front.
+# Escape hatch for hosts where system Ansible is set up on purpose: SOLTI_ALLOW_NO_VENV=true
+if [[ -z "${VIRTUAL_ENV:-}" && "${SOLTI_ALLOW_NO_VENV:-false}" != "true" ]]; then
+    echo "Error: no Python venv active (needed for hvac / Vault lookups)."
+    if [[ -f "${ANSIBLE_DIR}/../solti-venv/bin/activate" ]]; then
+        echo "  Run: source ${ANSIBLE_DIR%/*}/solti-venv/bin/activate && source ~/.secrets/LabProvision"
+    else
+        echo "  Activate a venv with ansible-core + hvac (see README Quick Start),"
+    fi
+    echo "  or set SOLTI_ALLOW_NO_VENV=true to use system Ansible."
+    exit 1
+fi
 
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 TEMP_PLAYBOOK="${TEMP_DIR}/${SERVICE}-${COMMAND}-${TIMESTAMP}.yml"

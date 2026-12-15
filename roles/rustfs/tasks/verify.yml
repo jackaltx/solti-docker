@@ -5,6 +5,11 @@
     name: rustfs
   register: rustfs_info
 
+- name: Assert rustfs container exists
+  ansible.builtin.assert:
+    that: rustfs_info.exists
+    fail_msg: "rustfs container not found (not deployed, or removed)"
+
 - name: Assert rustfs is running
   ansible.builtin.assert:
     that: rustfs_info.container.State.Status == 'running'

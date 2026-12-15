@@ -5,6 +5,11 @@
     name: jellyfin
   register: jellyfin_info
 
+- name: Assert jellyfin container exists
+  ansible.builtin.assert:
+    that: jellyfin_info.exists
+    fail_msg: "jellyfin container not found (not deployed, or removed)"
+
 - name: Assert jellyfin is running
   ansible.builtin.assert:
     that: jellyfin_info.container.State.Status == 'running'

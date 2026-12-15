@@ -35,6 +35,14 @@
       register: vault_init
       no_log: "{{ vault_no_log }}"
 
+    - name: Ensure unseal keys directory exists on controller
+      delegate_to: localhost
+      become: false
+      ansible.builtin.file:
+        path: "{{ vault_keys_file | dirname }}"
+        state: directory
+        mode: "0700"
+
     - name: Save initialization output to controller
       delegate_to: localhost
       become: false

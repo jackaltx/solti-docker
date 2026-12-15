@@ -5,6 +5,11 @@
     name: traefik
   register: traefik_info
 
+- name: Assert traefik container exists
+  ansible.builtin.assert:
+    that: traefik_info.exists
+    fail_msg: "traefik container not found (not deployed, or removed)"
+
 - name: Assert traefik is running
   ansible.builtin.assert:
     that: traefik_info.container.State.Status == 'running'

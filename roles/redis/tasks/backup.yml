@@ -3,7 +3,7 @@
 # Fetches to controller for cross-host restore.
 #
 # Usage:
-#   ./svc-manage.sh -i inventory/hosts/dockarr.yml redis backup
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml redis backup
 #
 # Variables:
 #   redis_backup_dir          - destination on host (default: {install_root}/Backups/redis)
@@ -79,4 +79,4 @@
     msg:
       - "Backup on host: {{ _backup_dir }}/{{ _dump_file }}"
       - "Backup on controller: {{ _local_dir }}/{{ _dump_file }}"
-      - "Restore: ./svc-manage.sh -i inventory/hosts/dockarr.yml redis restore"
+      - "Restore: ./svc-manage.sh -i inventory/hosts/<host>.yml redis restore"

@@ -5,6 +5,11 @@
     name: obsidian
   register: obsidian_info
 
+- name: Assert obsidian container exists
+  ansible.builtin.assert:
+    that: obsidian_info.exists
+    fail_msg: "obsidian container not found (not deployed, or removed)"
+
 - name: Assert obsidian is running
   ansible.builtin.assert:
     that: obsidian_info.container.State.Status == 'running'

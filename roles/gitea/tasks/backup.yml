@@ -5,7 +5,7 @@
 #
 # Usage:
 #   ./svc-manage.sh gitea backup
-#   ./svc-manage.sh -h truenas gitea backup
+#   ./svc-manage.sh -h <host> gitea backup
 #
 # Variables:
 #   gitea_backup_dir         - destination on the host (default: ~/gitea-backups)

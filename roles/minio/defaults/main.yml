@@ -7,7 +7,7 @@ minio_image: "minio/minio:{{ minio_version }}"
 minio_api_host: "s3-true"
 minio_console_host: "minio-true"
 
-minio_root_user: "{{ lookup('env', 'MINIO_ROOT_USER') | default('minioadmin') }}"
+minio_root_user: "{{ lookup('env', 'MINIO_ROOT_USER') | default('minioadmin', true) }}"
 minio_root_password: "{{ lookup('env', 'MINIO_ROOT_PASSWORD') }}"
 
 service_properties:

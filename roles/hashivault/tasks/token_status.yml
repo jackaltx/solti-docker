@@ -37,15 +37,16 @@
   loop_control:
     label: "{{ item.item.name }}"
   failed_when: false
+  changed_when: false
   no_log: "{{ vault_no_log }}"
 
 - name: Report token status
   ansible.builtin.debug:
     msg: >-
-      {{ item.item.item.name | upper }} TOKEN:
-      {% set lookup = token_lookups.results | selectattr('item.item.name', 'equalto', item.item.item.name) | first %}
+      {{ item.item.name | upper }} TOKEN:
+      {% set lookup = token_lookups.results | selectattr('item.item.name', 'equalto', item.item.name) | first %}
       {% if not item.stat.exists %}
-      FILE MISSING ({{ item.item.token_file }}) — run rotate_{{ item.item.item.name }}_token
+      FILE MISSING ({{ item.item.token_file }}) — run rotate_{{ item.item.name | replace('readonly', 'read') }}_token
       {% elif lookup.rc != 0 %}
       INVALID or EXPIRED
       {% else %}

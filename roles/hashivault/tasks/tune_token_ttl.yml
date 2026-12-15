@@ -1,0 +1,76 @@
+---
+# Raise the token auth method's max lease TTL (Vault default: 768h / 32d).
+# Without it, token create silently caps -ttl at 768h (readonly asks for 2160h).
+# Included by configure.yml (rebuilds get it); callable alone:
+#   ./svc-manage.sh -i <inv> hashivault tune_token_ttl
+# Idempotent: reads sys/auth/token/tune and only writes when the value differs.
+# Tokens keep the TTL they were created with — rotate after raising it.
+
+- name: Validate vault_token_max_ttl (hours, e.g. 2160h)
+  ansible.builtin.assert:
+    that: vault_token_max_ttl is match('^[0-9]+h$')
+    fail_msg: "vault_token_max_ttl must be whole hours like '2160h', got '{{ vault_token_max_ttl }}'"
+    quiet: true
+
+- name: Check vault keys file exists
+  delegate_to: localhost
+  become: false
+  ansible.builtin.stat:
+    path: "{{ vault_keys_file }}"
+  register: _tune_keys_stat
+
+- name: Fail if vault keys file missing
+  ansible.builtin.fail:
+    msg: "Vault keys file not found at {{ vault_keys_file }}. Run initialize first."
+  when: not _tune_keys_stat.stat.exists
+
+- name: Load root token
+  delegate_to: localhost
+  become: false
+  ansible.builtin.slurp:
+    src: "{{ vault_keys_file }}"
+  register: _tune_keys
+  no_log: "{{ vault_no_log }}"
+
+- name: Extract root token
+  ansible.builtin.set_fact:
+    _tune_root_token: "{{ (_tune_keys['content'] | b64decode | from_json).root_token }}"
+  no_log: "{{ vault_no_log }}"
+
+- name: Read current token auth tune
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >
+      docker exec
+      -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
+      -e VAULT_TOKEN={{ _tune_root_token }}
+      hashivault
+      vault read -format=json sys/auth/token/tune
+  register: _tune_current
+  changed_when: false
+  no_log: "{{ vault_no_log }}"
+
+- name: Compare max lease TTL
+  ansible.builtin.set_fact:
+    _tune_have: "{{ (_tune_current.stdout | from_json).data.max_lease_ttl | int }}"
+    _tune_want: "{{ (vault_token_max_ttl | regex_replace('h$', '') | int) * 3600 }}"
+
+- name: Set token max lease TTL to {{ vault_token_max_ttl }}
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: >
+      docker exec
+      -e VAULT_ADDR=http://127.0.0.1:{{ hashivault_api_port }}
+      -e VAULT_TOKEN={{ _tune_root_token }}
+      hashivault
+      vault auth tune -max-lease-ttl={{ vault_token_max_ttl }} token/
+  when: _tune_have | int != _tune_want | int
+  changed_when: true
+  no_log: "{{ vault_no_log }}"
+
+- name: Token max lease TTL
+  ansible.builtin.debug:
+    msg: >-
+      token/ max_lease_ttl: {{ (_tune_have | int / 3600) | int }}h
+      {{ '→ ' ~ vault_token_max_ttl ~ ' (rotate tokens to pick it up)'
+         if _tune_have | int != _tune_want | int else '(already set)' }}

@@ -8,6 +8,23 @@ hashivault_host: "vault"
 hashivault_api_port: 8200
 hashivault_cluster_port: 8201
 
+# Exposure. Defaults = behind Traefik on backend_storage, no host port.
+# Derived from docker_ingress (traefik | orbstack | ports); each can still be overridden.
+# Laptop clone: docker_ingress: ports → 127.0.0.1:8200 (reachable only from that machine)
+hashivault_ingress: "{{ docker_ingress | default('traefik') }}"
+hashivault_traefik: "{{ hashivault_ingress == 'traefik' }}"
+hashivault_networks: "{{ ['backend_storage'] if hashivault_ingress == 'traefik' else [] }}"
+hashivault_publish: "{{ '127.0.0.1:' ~ hashivault_api_port if hashivault_ingress == 'ports' else '' }}"
+
+# Backup / restore (file storage: backup.yml tars data/; raft: snapshot)
+# hashivault_backup_dir: "{{ install_root }}/Backups/hashivault"   # on the Vault host
+hashivault_backup_retain_days: 30
+hashivault_backup_fetch: false          # true = also copy tarball + manifest to the controller
+hashivault_backup_fetch_dir: "{{ lookup('env', 'HOME') }}/vault-backups"
+# restore.yml: hashivault_restore_file = controller path to a vault-filedata-*.tar.gz
+#   (default: newest in hashivault_backup_fetch_dir). Its .manifest.json must sit beside it.
+hashivault_restore_replace: false       # true = move existing data/ aside (kept) instead of refusing
+
 # Vault config
 vault_enable_ui: true
 vault_enable_tls: false
@@ -25,14 +42,21 @@ vault_import_file: "{{ lookup('env', 'LAB_SECRETS') }}"
 vault_overwrite: "{{ lookup('env', 'VAULT_OVERWRITE') | default(false) | bool }}"
 
 # Token rotation — TTL and file path live with the policy definition below
+# Hard cap on any token's TTL (token auth max_lease_ttl; Vault default 768h).
+# Must be >= the largest token_ttl below. Applied by configure / tune_token_ttl.
+vault_token_max_ttl: "2160h"
 
 # SMELL  hard cooded path for "vault_keys_output_dir".
 
 # Init / unseal
 vault_key_shares: 5
 vault_key_threshold: 3
-vault_keys_output_dir: "{{ lookup('env', 'HOME') }}/.secrets/vault-secrets"
-vault_keys_file: "{{ vault_keys_output_dir }}/{{ inventory_hostname }}-vault-keys.json"
+vault_keys_output_dir: "{{ lookup('env', 'HOME') }}/.secrets/vault-secrets"   # tokens, AppRole ids
+# Unseal keys + root token are break-glass material, kept apart from the daily tokens
+# (offline: ~/.super-secrets now, an encrypted USB later). Per-controller via env var,
+# since the USB mount path differs by OS: export VAULT_UNSEAL_KEYS_DIR=/Volumes/<usb>/vault-secrets
+vault_unseal_keys_dir: "{{ lookup('env', 'VAULT_UNSEAL_KEYS_DIR') | default(lookup('env', 'HOME') ~ '/.super-secrets/vault-secrets', true) }}"
+vault_keys_file: "{{ vault_unseal_keys_dir }}/{{ inventory_hostname }}-vault-keys.json"
 vault_unseal_now: true
 vault_keys_backup: true
 vault_unseal_keys_dest: "/root/.vault-unseal-keys.json"

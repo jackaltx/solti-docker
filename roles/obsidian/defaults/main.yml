@@ -7,6 +7,12 @@ obsidian_image: "lscr.io/linuxserver/obsidian:{{ obsidian_version }}"
 obsidian_host: "obsidian1"
 obsidian_allowlist_range: "192.168.0.0/16"
 
+# Vault folders to create under Stacks/obsidian/vaults/ and register in
+# obsidian.json (the in-app folder picker doesn't work in this image).
+# Names only; existing registrations and app settings are kept.
+obsidian_vaults: []
+obsidian_vaults_mount: "/vaults"   # container path the vaults dir is mounted at
+
 service_properties:
   name: "obsidian"
   freeze: "{{ obsidian_freeze }}"

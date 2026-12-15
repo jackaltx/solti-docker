@@ -1,6 +1,7 @@
 ---
 # Rotate a scoped Vault token. Caller passes: rotate_policy_name
 # Policy config (token_ttl, token_file, token_display_name) is resolved from vault_policies.
+# TTL: vault_policies[].token_ttl, or -e vault_token_ttl=<dur> for this one run (e.g. 2160h).
 
 - name: Resolve policy config from vault_policies
   ansible.builtin.set_fact:
@@ -72,7 +73,7 @@
       hashivault
       vault token create
       -policy={{ _policy.name }}
-      -ttl={{ _policy.token_ttl }}
+      -ttl={{ vault_token_ttl | default(_policy.token_ttl) }}
       -display-name={{ _policy.token_display_name }}
       -format=json
   register: token_create_result
@@ -101,6 +102,6 @@
   ansible.builtin.debug:
     msg:
       - "Token created: {{ _policy.token_display_name }} (policy: {{ _policy.name }})"
-      - "TTL: {{ _policy.token_ttl }} ({{ (new_ttl_seconds | int / 3600) | round(1) }} hours)"
+      - "TTL: {{ vault_token_ttl | default(_policy.token_ttl) }} ({{ (new_ttl_seconds | int / 3600) | round(1) }} hours)"
       - "File: {{ _policy.token_file }}"
       - "{% if token_file_stat.stat.exists %}Previous token revoked by accessor{% else %}First-time creation — no previous token{% endif %}"

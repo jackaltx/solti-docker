@@ -5,6 +5,11 @@
     name: cyberchef
   register: cyberchef_info
 
+- name: Assert cyberchef container exists
+  ansible.builtin.assert:
+    that: cyberchef_info.exists
+    fail_msg: "cyberchef container not found (not deployed, or removed)"
+
 - name: Assert cyberchef is running
   ansible.builtin.assert:
     that: cyberchef_info.container.State.Status == 'running'

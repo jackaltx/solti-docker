@@ -1,0 +1,74 @@
+---
+# Verify: every selected service is checked even when an earlier one fails, so reports
+# (Obsidian notes, next) can record FAILED as well as PASSED; the run fails at the end.
+# Per service (tasks/verify-service.yml): the role's tasks/verify.yml — the same one
+# `svc-manage.sh <svc> verify` runs — then an HTTP check on the host.
+- name: Verify
+  hosts: all
+  become: false
+
+  tasks:
+    - name: Load test service definitions
+      ansible.builtin.include_vars:
+        file: "{{ project_root }}/molecule/vars/services.yml"
+
+    - name: Start with no results
+      ansible.builtin.set_fact:
+        verify_results: {}
+
+    - name: Verify each service
+      ansible.builtin.include_tasks: tasks/verify-service.yml
+      loop: "{{ testing_services }}"
+      loop_control:
+        loop_var: svc
+
+    - name: Container state
+      ansible.builtin.command: docker ps -a --format '{{ "{{" }}.Names{{ "}}" }} {{ "{{" }}.Image{{ "}}" }} {{ "{{" }}.Status{{ "}}" }}'
+      register: docker_ps
+      changed_when: false
+
+    - name: Failed services
+      ansible.builtin.set_fact:
+        verify_failed: "{{ verify_results | dict2items | selectattr('value.status', 'eq', 'FAILED') | map(attribute='key') | list }}"
+
+    - name: Summary
+      ansible.builtin.debug:
+        msg: "{{ [ansible_distribution ~ ' ' ~ ansible_distribution_version]
+                 + (verify_results | dict2items | map(attribute='key') | zip(verify_results.values() | map(attribute='status'))
+                    | map('join', ': ') | list)
+                 + docker_ps.stdout_lines }}"
+
+    - name: Docker version for the run note
+      ansible.builtin.command: docker version --format '{{ "{{" }}.Server.Version{{ "}}" }}'
+      register: docker_version
+      changed_when: false
+
+    # Run record (stage 1 of the reporting chain): molecule/shared/run-record/SCHEMA.md
+    - name: Run record
+      ansible.builtin.include_tasks: run-record/write-run-record.yml
+      vars:
+        run_record_collection: solti-docker
+
+    # Shared code (synced from jackaltx/molecule-shared/obsidian) — see its README
+    - name: Obsidian notes
+      when: lookup('env', 'OBSIDIAN_ENABLED', default='true') | bool
+      vars:
+        obsidian_run_lines:
+          - "**Docker**: {{ docker_version.stdout }}"
+          - "**Ingress**: {{ docker_ingress }}"
+        obsidian_service_lines: >-
+          {{ dict(testing_services | zip(testing_services
+               | map('regex_replace', '^(.*)$', '**Stack**: ' ~ install_root ~ '/Stacks/\1') | map('split', '\n'))) }}
+      block:
+        - name: Obsidian | setup
+          ansible.builtin.include_tasks: obsidian/setup.yml
+
+        - name: Obsidian | notes + hub notes
+          ansible.builtin.include_tasks: obsidian/notes.yml
+
+    - name: Fail if any service failed verify
+      ansible.builtin.fail:
+        msg: >-
+          Verify failed: {{ verify_failed | join(', ') }} —
+          {% for s in verify_failed %}{{ s }}: [{{ verify_results[s].task }}] {{ verify_results[s].msg }}{{ '; ' if not loop.last }}{% endfor %}
+      when: verify_failed | length > 0

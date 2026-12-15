@@ -1,0 +1,19 @@
+---
+# One service: prepare → present. Input: svc (key in test_services).
+# Role state vars use underscores (it-tools → it_tools_state), as svc-manage.sh does.
+# The state var name is computed, so it is set as a fact (vars: can't take a templated key).
+- name: "{{ svc }} | set state prepare"
+  ansible.builtin.set_fact:
+    "{{ test_services[svc].role | replace('-', '_') }}_state": prepare
+
+- name: "{{ svc }} | prepare"
+  ansible.builtin.include_role:
+    name: "{{ test_services[svc].role }}"
+
+- name: "{{ svc }} | set state present"
+  ansible.builtin.set_fact:
+    "{{ test_services[svc].role | replace('-', '_') }}_state": present
+
+- name: "{{ svc }} | deploy"
+  ansible.builtin.include_role:
+    name: "{{ test_services[svc].role }}"

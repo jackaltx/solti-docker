@@ -12,10 +12,10 @@
 #
 # Usage:
 #   # Use newest zip in default backup dir:
-#   ./svc-manage.sh -i inventory/dockarr.yml gitea migrate
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml gitea migrate
 #
 #   # Use a specific zip:
-#   ./svc-manage.sh -i inventory/dockarr.yml gitea migrate \
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml gitea migrate \
 #     -e gitea_migrate_file=/path/to/gitea-DATE.zip
 #
 # Variables:

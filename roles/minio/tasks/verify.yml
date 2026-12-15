@@ -5,6 +5,11 @@
     name: minio
   register: minio_info
 
+- name: Assert minio container exists
+  ansible.builtin.assert:
+    that: minio_info.exists
+    fail_msg: "minio container not found (not deployed, or removed)"
+
 - name: Assert minio is running
   ansible.builtin.assert:
     that: minio_info.container.State.Status == 'running'

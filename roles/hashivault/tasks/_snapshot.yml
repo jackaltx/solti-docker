@@ -1,0 +1,70 @@
+---
+# Internal: snapshot this host's Vault structure with files/vault_snap.py (hashes only, never values).
+# Runs on the Vault host against the container directly (no Traefik), using the controller's admin token.
+# Sets: _vault_snapshot (dict). Caller may set _snapshot_label (messages) and _snapshot_token_file
+# (default: this host's admin token file; a restored copy needs the SOURCE host's).
+
+- name: Load admin token from controller
+  ansible.builtin.slurp:
+    src: "{{ _snapshot_token_file | default((vault_policies | selectattr('name', 'equalto', 'admin') | first).token_file) }}"
+  register: _snap_token_raw
+  delegate_to: localhost
+  become: false
+  no_log: "{{ vault_no_log }}"
+
+- name: Find container IP
+  become: "{{ docker_become }}"
+  ansible.builtin.command:
+    cmd: "docker inspect -f {% raw %}'{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}'{% endraw %} hashivault"
+  register: _snap_ip
+  changed_when: false
+  when: not hashivault_publish
+
+- name: Set Vault URL for snapshot
+  ansible.builtin.set_fact:
+    _snap_url: >-
+      {{ ('http://127.0.0.1:' ~ (hashivault_publish | string).split(':') | last)
+         if hashivault_publish else
+         ('http://' ~ (_snap_ip.stdout.split() | first) ~ ':' ~ hashivault_api_port) }}
+
+- name: Create temp file for snapshot script
+  ansible.builtin.tempfile:
+    state: file
+    suffix: .py
+  register: _snap_script
+
+- name: Copy snapshot script
+  ansible.builtin.copy:
+    src: vault_snap.py
+    dest: "{{ _snap_script.path }}"
+    mode: "0700"
+
+- name: "Snapshot Vault structure ({{ _snapshot_label | default(inventory_hostname) }})"
+  ansible.builtin.command:
+    cmd: "python3 {{ _snap_script.path }} snap {{ _snap_url }} -"
+  environment:
+    VAULT_TOKEN: >-
+      {{ (_snap_token_raw.content | b64decode).splitlines()
+         | select('match', '^TOKEN=') | first | regex_replace('^TOKEN=', '') }}
+  register: _snap_out
+  changed_when: false
+  failed_when: false
+  no_log: "{{ vault_no_log }}"
+
+- name: Remove snapshot script
+  ansible.builtin.file:
+    path: "{{ _snap_script.path }}"
+    state: absent
+
+- name: Fail if snapshot failed
+  ansible.builtin.fail:
+    msg: "Snapshot of {{ _snap_url }} failed: {{ _snap_out.stderr | default('no output') }}"
+  when: _snap_out.rc != 0
+
+- name: Store snapshot
+  ansible.builtin.set_fact:
+    _vault_snapshot: "{{ _snap_out.stdout | from_json }}"
+
+- name: Report snapshot
+  ansible.builtin.debug:
+    msg: "{{ _snap_out.stderr }}"

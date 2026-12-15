@@ -6,6 +6,11 @@ it_tools_freeze: false
 it_tools_image: "corentinth/it-tools:{{ it_tools_version }}"
 it_tools_host: "it-tools"
 
+# Ingress: traefik (default) | orbstack | ports — see docker_ingress in _base/defaults
+it_tools_ingress: "{{ docker_ingress | default('traefik') }}"
+it_tools_port: 80
+it_tools_publish: "{{ '127.0.0.1:' ~ it_tools_port if it_tools_ingress == 'ports' else '' }}"
+
 service_properties:
   name: "it-tools"
   freeze: "{{ it_tools_freeze }}"
@@ -14,8 +19,7 @@ service_properties:
   secrets_file: "{{ install_root }}/Secrets/it-tools.env"
   container_names:
     - "it-tools"
-  compose_networks:
-    - "backend_storage"
+  compose_networks: "{{ ['backend_storage'] if it_tools_ingress == 'traefik' else [] }}"
   dirs: []
   delete_data: "{{ lookup('env', 'DELETE_DATA') | default(false) | bool }}"
   delete_images: "{{ lookup('env', 'DELETE_IMAGES') | default(false) | bool }}"

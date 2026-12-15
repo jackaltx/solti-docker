@@ -1,20 +1,21 @@
 ---
 # Vault runs as uid 100 / gid 1000 (user "vault") in the official Docker image.
 - name: Set hashivault stack dir ownership to uid 100
-  become: true
+  become: "{{ not (docker_host_macos | default(false)) }}"
   ansible.builtin.file:
     path: "{{ service_properties.stack_dir }}"
     owner: "100"
     group: "1000"
     mode: "0755"
     recurse: true
+  when: not (docker_host_macos | default(false))
 
 - name: Template vault.hcl config
   ansible.builtin.template:
     src: vault.hcl.j2
     dest: "{{ service_properties.stack_dir }}/config/vault.hcl"
-    owner: "100"
-    group: "1000"
+    owner: "{{ omit if (docker_host_macos | default(false)) else '100' }}"
+    group: "{{ omit if (docker_host_macos | default(false)) else '1000' }}"
     mode: "0640"
 
 # Keys are saved on the controller (local machine), not on the managed host.

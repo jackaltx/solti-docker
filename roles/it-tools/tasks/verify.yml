@@ -5,6 +5,11 @@
     name: it-tools
   register: it_tools_info
 
+- name: Assert it-tools container exists
+  ansible.builtin.assert:
+    that: it_tools_info.exists
+    fail_msg: "it-tools container not found (not deployed, or removed)"
+
 - name: Assert it-tools is running
   ansible.builtin.assert:
     that: it_tools_info.container.State.Status == 'running'

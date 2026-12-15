@@ -5,6 +5,11 @@
     name: ladder
   register: ladder_info
 
+- name: Assert ladder container exists
+  ansible.builtin.assert:
+    that: ladder_info.exists
+    fail_msg: "ladder container not found (not deployed, or removed)"
+
 - name: Assert ladder is running
   ansible.builtin.assert:
     that: ladder_info.container.State.Status == 'running'

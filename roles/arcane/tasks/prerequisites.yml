@@ -2,7 +2,7 @@
 # Arcane mounts the Docker socket and can cause the parent Stacks/ dir to be
 # chowned to its container uid. Reset before deploy so Ansible can create subdirs.
 - name: Reset Stacks directory ownership to install_root_owner
-  become: true
+  become: "{{ not (docker_host_macos | default(false)) }}"
   ansible.builtin.file:
     path: "{{ install_root }}/Stacks"
     owner: "{{ install_root_owner }}"

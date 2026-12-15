@@ -1,19 +1,33 @@
 # Ansible managed — do not edit directly
+{% if cyberchef_ingress == 'traefik' %}
 networks:
   backend_storage:
     external: true
 
+{% endif %}
 services:
   cyberchef:
     image: {{ cyberchef_image }}
     container_name: cyberchef
     restart: unless-stopped
+{% if cyberchef_ingress == 'traefik' %}
     networks:
       - backend_storage
+{% endif %}
+{% if cyberchef_publish %}
+    ports:
+      - "{{ cyberchef_publish }}:{{ cyberchef_port }}"
+{% endif %}
+{% if cyberchef_ingress == 'traefik' %}
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=backend_storage"
       - "traefik.http.routers.cyberchef.rule=Host(`{{ cyberchef_host }}.{{ domain }}`)"
       - "traefik.http.routers.cyberchef.entrypoints=websecure"
       - "traefik.http.routers.cyberchef.tls.certresolver=letsencrypt"
-      - "traefik.http.services.cyberchef.loadbalancer.server.port=8000"
+      - "traefik.http.services.cyberchef.loadbalancer.server.port={{ cyberchef_port }}"
+{% elif cyberchef_ingress == 'orbstack' %}
+    labels:
+      - "dev.orbstack.domains={{ cyberchef_host }}.local"
+      - "dev.orbstack.http-port={{ cyberchef_port }}"
+{% endif %}

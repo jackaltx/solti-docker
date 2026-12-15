@@ -1,19 +1,33 @@
 # Ansible managed — do not edit directly
+{% if it_tools_ingress == 'traefik' %}
 networks:
   backend_storage:
     external: true
 
+{% endif %}
 services:
   it-tools:
     image: {{ it_tools_image }}
     container_name: it-tools
     restart: unless-stopped
+{% if it_tools_ingress == 'traefik' %}
     networks:
       - backend_storage
+{% endif %}
+{% if it_tools_publish %}
+    ports:
+      - "{{ it_tools_publish }}:{{ it_tools_port }}"
+{% endif %}
+{% if it_tools_ingress == 'traefik' %}
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=backend_storage"
       - "traefik.http.routers.it-tools.rule=Host(`{{ it_tools_host }}.{{ domain }}`)"
       - "traefik.http.routers.it-tools.entrypoints=websecure"
       - "traefik.http.routers.it-tools.tls.certresolver=letsencrypt"
-      - "traefik.http.services.it-tools.loadbalancer.server.port=80"
+      - "traefik.http.services.it-tools.loadbalancer.server.port={{ it_tools_port }}"
+{% elif it_tools_ingress == 'orbstack' %}
+    labels:
+      - "dev.orbstack.domains={{ it_tools_host }}.local"
+      - "dev.orbstack.http-port={{ it_tools_port }}"
+{% endif %}

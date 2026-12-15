@@ -16,3 +16,10 @@ __pycache__/
 
 # Developer architecture notes — stay local, not shipped
 CLAUDE.md
+.ansible/
+
+# Python virtualenv (README Quick Start)
+solti-venv/
+
+# Molecule run logs and throwaway test Vault keys
+verify_output/

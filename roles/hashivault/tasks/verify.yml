@@ -5,6 +5,11 @@
     name: hashivault
   register: hashivault_info
 
+- name: Assert hashivault container exists
+  ansible.builtin.assert:
+    that: hashivault_info.exists
+    fail_msg: "hashivault container not found (not deployed, or removed)"
+
 - name: Assert hashivault is running
   ansible.builtin.assert:
     that:

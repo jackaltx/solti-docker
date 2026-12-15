@@ -10,7 +10,7 @@
 # Requires: VAULT_ADDR and VAULT_TOKEN set in shell (source ~/.secrets/LabProvision)
 #
 # Usage:
-#   ./svc-manage.sh -i inventory/hosts/bot-test.yml rustfs configure
+#   ./svc-manage.sh -i inventory/hosts/<host>.yml rustfs configure
 #
 # Variables:
 #   rustfs_iam_users  - list of {name, bucket} defining bot IAM users

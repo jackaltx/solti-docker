@@ -7,8 +7,36 @@
       - service_properties.stack_dir != ""
     fail_msg: "service_properties.name, project_dir, and stack_dir must all be defined"
 
+# Parent dirs — install_root_owner must own Projects/ and Stacks/ themselves,
+# or new service dirs can't be created without become. Containers that mount
+# them (arcane, without PUID/PGID) chown them to their own uid (65532).
+# Repair only when the owner is wrong; sudo is used only for the repair.
+# No mode set: TrueNAS Projects/ is 0775 + ACL and must stay that way.
+- name: Check install_root parent directories
+  ansible.builtin.stat:
+    path: "{{ install_root }}/{{ parent_item }}"
+  loop: ["Projects", "Stacks"]
+  loop_control:
+    loop_var: parent_item
+  register: _base_parent_stat
+
+- name: Ensure install_root parent directories are owned by install_root_owner
+  become: >-
+    {{ docker_become or (install_root_owner != ansible_user)
+       or (_st.stat.exists and _st.stat.pw_name | default('') != install_root_owner
+           and _st.stat.uid | string != install_root_owner | string) }}
+  ansible.builtin.file:
+    path: "{{ _st.stat.path | default(install_root + '/' + _st.parent_item) }}"
+    state: directory
+    owner: "{{ install_root_owner }}"
+    group: "{{ install_root_group }}"
+  loop: "{{ _base_parent_stat.results }}"
+  loop_control:
+    loop_var: _st
+    label: "{{ _st.parent_item }}"
+
 # Projects/ — Ansible writes compose.yaml here, so ansible_user must own it.
-# become is false on dockarr (ansible_user == install_root_owner),
+# become is false on a regular host (ansible_user == install_root_owner),
 # true on TrueNAS (svcadmin must sudo chown to apps user 568).
 - name: Ensure Projects directory exists
   become: "{{ install_root_owner != ansible_user }}"
