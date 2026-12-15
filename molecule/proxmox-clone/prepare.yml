@@ -50,3 +50,19 @@
   ansible.builtin.import_playbook: ../../playbooks/prepare-docker-host.yml
   vars:
     target_hosts: all
+
+# Roles without a docker_ingress=ports mode attach to these external networks. On a real host
+# they exist already (created with Traefik's stack); a fresh clone has none. Their Traefik
+# labels are inert without Traefik, and their verify tasks check from inside the container.
+- name: Create the shared Docker networks
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Shared networks
+      community.docker.docker_network:
+        name: "{{ item }}"
+        state: present
+      loop:
+        - backend_storage
+        - backend_media

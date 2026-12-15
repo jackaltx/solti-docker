@@ -20,8 +20,8 @@ CLONE_SLOTS_FILE="${CLONE_SLOTS_FILE:-../solti-inventory/proxmox-clones.yml}"
 [ -f "$CLONE_SLOTS_FILE" ] || CLONE_SLOTS_FILE="molecule/proxmox-clone/clone-slots.example.yml"
 CLONE_DISTROS="debian12 debian13"  # Debian templates on the Proxmox node
 SERVICES=""
-# docker_ingress=ports services (no Traefik/DNS on a fresh clone); list: molecule/vars/services.yml
-CLONE_SERVICES="cyberchef,it-tools,hashivault"
+# Every service in molecule/vars/services.yml (no Traefik/DNS on a fresh clone)
+CLONE_SERVICES="cyberchef,it-tools,hashivault,redis,mongodb,rustfs,gitea,grafana,dozzle,ladder,freshrss"
 OUTPUT_DIR="./verify_output"
 DATE_STAMP=$(date +%Y%m%d-%H%M%S)
 

@@ -8,7 +8,8 @@
 # verify   molecule/shared/verify.yml: each role's tasks/verify.yml + an HTTP check on the host
 # destroy  qm stop + destroy --purge (only a VM named uut-docker-clone in 9100-9199)
 #
-# Profile: docker_ingress=ports — services bind 127.0.0.1, no Traefik / backend_storage / DNS.
+# Profile: no Traefik, no DNS. docker_ingress=ports roles bind 127.0.0.1; the others attach to
+# backend_storage / backend_media (created in prepare) and are checked from inside the container.
 #
 # Usage:  ./run-proxmox-tests.sh                        (debian12, default services)
 #         ./run-proxmox-tests.sh -d debian13 -s cyberchef,hashivault
@@ -89,6 +90,16 @@ provisioner:
         vault_keys_output_dir: "{{ report_root }}/vault-test-keys/{{ clone_slot_name }}"
         vault_keys_backup: false
         vault_admin_password: "molecule-Test-Passw0rd"
+
+        # Throwaway credentials for the other services (the clone is destroyed after the run)
+        redis_password: "molecule-redis-Passw0rd"
+        redis_enable_commander: false  # UIs are Traefik-only; nothing to test without it
+        redis_enable_insight: false
+        mongodb_root_password: "molecule-mongo-Passw0rd"
+        rustfs_access_key: "moleculetest"
+        rustfs_secret_key: "molecule-rustfs-Secret0"
+        gitea_admin_password: "molecule-gitea-Passw0rd"
+        grafana_admin_password: "molecule-grafana-Passw0rd"
 
     host_vars:
       uut-clone:
