@@ -74,7 +74,7 @@ tests cover, plus `_base` and `traefik`:
 | Ingress | `traefik` (creates the `backend_storage` / `backend_media` networks; deploy first) |
 | Secrets | `hashivault` (deploy → initialize → unseal → configure; backup / restore / verify_restore) |
 | Data | `redis`, `mongodb`, `rustfs` |
-| Dev tools | `gitea`, `cyberchef`, `it-tools` |
+| Dev tools | `gitea`, `cyberchef`, `it_tools` (service `it-tools`) |
 | Ops | `grafana`, `dozzle` |
 | Other | `freshrss`, `ladder` |
 
@@ -110,7 +110,7 @@ Set per host; each converted role derives `<svc>_ingress`, `<svc>_port` and `<sv
 | `orbstack` | `dev.orbstack.domains` / `http-port` labels, no network | `http://<svc_host>.local` (the Mac only) |
 | `ports` | `ports: 127.0.0.1:<port>:<port>`, no network | `http://127.0.0.1:<port>` (that host only) |
 
-Converted so far: `cyberchef`, `it-tools`, `hashivault`. Other roles still assume Traefik; convert
+Converted so far: `cyberchef`, `it_tools`, `hashivault`. Other roles still assume Traefik; convert
 each when it first lands on a non-Traefik host.
 
 ## Volume Ownership — Know Your Image

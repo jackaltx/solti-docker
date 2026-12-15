@@ -125,6 +125,9 @@ is_service_valid() {
 
 # Hyphenated names (arr-stack, it-tools) → underscored for Ansible group/var names
 service_var() { echo "${SERVICE//-/_}"; }
+# Role directory: the underscored name when it exists (it-tools → roles/it_tools; Galaxy
+# rejects hyphens in role names), else the service name (arr-stack, vpn-torrent).
+service_role() { [[ -d "${ANSIBLE_DIR}/roles/${SERVICE//-/_}" ]] && echo "${SERVICE//-/_}" || echo "$SERVICE"; }
 service_group() { echo "${SERVICE//-/_}_svc"; }
 
 target_hosts() {
@@ -186,7 +189,7 @@ generate_state_playbook() {
   vars:
     ${svar}_state: ${state}
   roles:
-    - role: ${SERVICE}
+    - role: $(service_role)
 EOF
 }
 
@@ -201,7 +204,7 @@ generate_task_playbook() {
   tasks:
     - name: "${SERVICE}/${COMMAND}"
       ansible.builtin.include_role:
-        name: "${SERVICE}"
+        name: "$(service_role)"
         tasks_from: "${COMMAND}"
 EOF
 }

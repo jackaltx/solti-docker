@@ -14,7 +14,7 @@ First Galaxy release.
 ### Added
 
 - 13 roles in the package: `_base`, `traefik`, `hashivault`, `redis`, `mongodb`, `rustfs`,
-  `gitea`, `grafana`, `cyberchef`, `it-tools`, `dozzle`, `ladder`, `freshrss`
+  `gitea`, `grafana`, `cyberchef`, `it_tools`, `dozzle`, `ladder`, `freshrss`
 - One lifecycle for every service (prepare, deploy, verify, remove) through `_base`, driven by
   each role's `service_properties`; backup and restore for hashivault, redis, mongodb, gitea,
   grafana and freshrss

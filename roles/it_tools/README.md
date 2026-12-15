@@ -1,4 +1,4 @@
-# it-tools
+# it_tools
 
 Deploys [IT-Tools](https://github.com/CorentinTh/it-tools), a collection of small developer utilities, with Docker Compose.
 
@@ -20,7 +20,7 @@ From a playbook, with the collection installed from Galaxy:
 ```yaml
 - hosts: docker_hosts
   roles:
-    - role: jackaltx.solti_docker.it-tools
+    - role: jackaltx.solti_docker.it_tools
   # verify, status, upgrade: include_role with tasks_from: verify.yml (etc.)
 ```
 
@@ -41,4 +41,4 @@ Shared settings (`install_root`, `docker_ingress`, `docker_become`) are describe
 
 Follows `docker_ingress`: `traefik` joins the `backend_storage` network with Traefik labels; `ports` publishes `127.0.0.1:80`; `orbstack` uses no network.
 
-The role and service are named `it-tools`; variables and inventory groups use `it_tools` (Ansible names can't contain hyphens).
+The role is `it_tools` (Galaxy rejects hyphens in role names); the service, container and directories are `it-tools`, and `svc-manage.sh it-tools ...` finds the role. Variables and inventory groups use `it_tools`.
