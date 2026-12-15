@@ -27,7 +27,8 @@ export LINODE_TOKEN=<Linode API token with Domains read/write>
 | `traefik_dashboard_auth` | **none: required** | dashboard basic-auth user, `user:<bcrypt hash>` from `htpasswd -nbB user password` (single `$`; the template escapes it for compose) |
 | `traefik_networks` | `backend_storage`, `backend_media`, `traefik_public` | Docker networks created for the services |
 
-`domain` and `traefik_dashboard_auth` have no defaults in the role; set them in your inventory.
+`domain` and `traefik_dashboard_auth` have no defaults in the role; set them in your inventory
+(example: `inventory/group_vars/traefik_svc.yml.example` in the repo).
 `domain` is the zone services are published under: `<svc>_host.<domain>`.
 
 ## Notes

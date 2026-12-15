@@ -1,0 +1,14 @@
+---
+# inventory/group_vars/traefik_svc.yml — SANITIZED EXAMPLE. Copy without .example and set the
+# env vars, or replace the lookups with your secret store (e.g. community.hashi_vault).
+
+# Let's Encrypt DNS challenge (Linode). Token scope: Domains read/write. Linode tokens expire:
+# note the expiry date somewhere you'll see it, or renewals fail silently.
+traefik_linode_token: "{{ lookup('env', 'LINODE_TOKEN') }}"
+traefik_acme_email: "admin@example.com"
+
+# Dashboard basic auth. Required: the role has no default, so deploy fails without it.
+# Value: user:<bcrypt hash> from `htpasswd -nbB admin '<password>'` (single $; the template
+# escapes it for compose).
+traefik_dashboard_auth: "{{ lookup('env', 'TRAEFIK_DASHBOARD_AUTH') }}"
+traefik_dashboard_allowlist: "192.168.0.0/16"
