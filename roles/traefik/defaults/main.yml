@@ -22,6 +22,17 @@ traefik_dashboard_allowlist: "192.168.0.0/16"
 #     - {name: tunnel, port: 8081}
 traefik_extra_entrypoints: []
 
+# Access log: request/response headers are dropped unless listed here. Never keep or redact
+# Cookie, Set-Cookie or Authorization: the log would hold session tokens (the role refuses).
+traefik_access_log_headers:
+  User-Agent: redact
+
+# Rotate the access log with the host's logrotate (Traefik never rotates it; it reopens the file
+# on USR1). Also makes the log directory 0750, readable by traefik_log_group (e.g. for Alloy).
+traefik_log_rotate: false
+traefik_log_rotate_keep: 14           # daily rotations kept (compressed)
+traefik_log_group: adm
+
 # Linode DNS API token for Let's Encrypt DNS challenge
 traefik_linode_token: "{{ lookup('env', 'LINODE_TOKEN') }}"
 
@@ -45,7 +56,7 @@ service_properties:
   compose_networks: []
   dirs:
     - {path: "acme", mode: "0700"}
-    - {path: "log",  mode: "0755"}
+    - {path: "log", mode: "0750"}
   delete_data: "{{ lookup('env', 'DELETE_DATA') | default(false) | bool }}"
   delete_images: "{{ lookup('env', 'DELETE_IMAGES') | default(false) | bool }}"
   images:

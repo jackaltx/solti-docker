@@ -41,6 +41,65 @@
     that: traefik_ping.rc == 0 and 'OK' in traefik_ping.stdout
     fail_msg: "traefik ping failed — container running but not healthy"
 
+# The access log must not hold credentials: send a request with a Cookie header (it lands in
+# the log as a 404, no router matches) and check its line has no cookie. After a rotation this
+# also shows Traefik reopened its log (the line is in the new file).
+- name: Access log check
+  when: not (docker_host_macos | default(false))
+  block:
+    - name: Mark for the access log check
+      ansible.builtin.set_fact:
+        _traefik_probe: "/solti-verify-{{ lookup('ansible.builtin.pipe', 'date +%s%N') }}"
+
+    - name: Request with a Cookie header
+      ansible.builtin.uri:
+        url: "https://{{ traefik_bind_ip }}:{{ traefik_https_port }}{{ _traefik_probe }}"
+        headers:
+          Cookie: "solti_verify=must-not-be-logged"
+        validate_certs: false
+        status_code: [404]
+      register: _traefik_probe_req
+      retries: 3
+      delay: 2
+      until: _traefik_probe_req.status == 404
+
+    - name: Read the access log's last lines
+      become: true
+      ansible.builtin.command: tail -n 200 {{ service_properties.stack_dir }}/log/access.log
+      register: _traefik_log_tail
+      changed_when: false
+
+    - name: Assert the probe is logged, without its cookie
+      vars:
+        _line: "{{ _traefik_log_tail.stdout_lines | select('search', _traefik_probe) | list }}"
+      ansible.builtin.assert:
+        that:
+          - _line | length > 0
+          - _line | select('search', 'must-not-be-logged') | list | length == 0
+          - _line | select('search', 'request_Cookie') | list | length == 0
+        fail_msg: >-
+          {{ 'probe ' ~ _traefik_probe ~ ' not in the access log (is Traefik writing to it?)'
+             if _line | length == 0 else 'the access log recorded the Cookie header' }}
+
+    - name: logrotate config and log directory mode
+      become: true
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /etc/logrotate.d/traefik
+        - "{{ service_properties.stack_dir }}/log"
+      register: _traefik_rot
+      when: traefik_log_rotate | bool
+
+    - name: Assert rotation is set up and the log directory is private
+      ansible.builtin.assert:
+        that:
+          - _traefik_rot.results[0].stat.exists
+          - _traefik_rot.results[1].stat.mode == '0750'
+          - _traefik_rot.results[1].stat.gr_name == traefik_log_group
+        fail_msg: "logrotate config missing or log directory not 0750/{{ traefik_log_group }}"
+      when: traefik_log_rotate | bool
+
 - name: Report traefik status
   ansible.builtin.debug:
     msg: "traefik is healthy — dashboard: https://{{ traefik_host }}.{{ domain }}/dashboard/"

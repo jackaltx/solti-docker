@@ -18,6 +18,7 @@
 test_services:
   traefik:
     role: traefik
+    after_deploy: [rotate_log]   # verify then finds its probe in the new log: Traefik reopened it
   cyberchef:
     role: cyberchef
     http: "http://127.0.0.1:8000/"

@@ -1,0 +1,10 @@
+---
+# Rotate the access log now (the same logrotate config the daily run uses).
+#   ./svc-manage.sh -i inventory/hosts -h <host> traefik rotate_log
+- name: Rotate Traefik's access log now
+  become: true
+  ansible.builtin.command: logrotate -f /etc/logrotate.d/traefik
+  changed_when: true
+  when:
+    - traefik_log_rotate | bool
+    - not (docker_host_macos | default(false))

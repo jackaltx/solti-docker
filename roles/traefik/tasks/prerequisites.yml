@@ -6,3 +6,38 @@
     owner: "{{ install_root_owner }}"
     mode: "0644"
   notify: restart traefik
+
+# The access log holds client addresses and request paths (and, before 2026-12, cookies):
+# readable by root and traefik_log_group only.
+- name: Access log directory readable by {{ traefik_log_group }} only
+  become: true
+  ansible.builtin.file:
+    path: "{{ service_properties.stack_dir }}/log"
+    state: directory
+    group: "{{ traefik_log_group }}"
+    mode: "0750"
+  when:
+    - traefik_log_rotate | bool
+    - not (docker_host_macos | default(false))
+
+- name: logrotate installed (minimal images lack it)
+  become: true
+  ansible.builtin.package:
+    name: logrotate
+    state: present
+  when:
+    - traefik_log_rotate | bool
+    - not (docker_host_macos | default(false))
+
+- name: logrotate for the access log (Traefik reopens it on USR1)
+  become: true
+  ansible.builtin.template:
+    src: logrotate.j2
+    dest: /etc/logrotate.d/traefik
+    owner: root
+    group: root
+    mode: "0644"
+    validate: logrotate -d %s
+  when:
+    - traefik_log_rotate | bool
+    - not (docker_host_macos | default(false))

@@ -55,7 +55,10 @@ accessLog:
     names:
       ClientUsername: drop
     headers:
-      defaultMode: keep
+      defaultMode: drop
+{% if traefik_access_log_headers | length > 0 %}
       names:
-        User-Agent: redact
-        Authorization: drop
+{% for name, mode in traefik_access_log_headers.items() %}
+        {{ name }}: {{ mode }}
+{% endfor %}
+{% endif %}

@@ -25,6 +25,16 @@
   loop: "{{ traefik_extra_entrypoints }}"
   when: traefik_state == 'present'
 
+- name: Validate access log headers (never log credentials)
+  ansible.builtin.assert:
+    that:
+      - item.value in ['keep', 'redact', 'drop']
+      - item.key | lower not in ['cookie', 'set-cookie', 'authorization', 'proxy-authorization'] or item.value == 'drop'
+    fail_msg: "traefik_access_log_headers {{ item.key }}: {{ item.value }} — credentials headers may only be 'drop'"
+    quiet: true
+  loop: "{{ traefik_access_log_headers | dict2items }}"
+  when: traefik_state == 'present'
+
 - name: Prepare Traefik
   when: traefik_state == 'prepare'
   block:

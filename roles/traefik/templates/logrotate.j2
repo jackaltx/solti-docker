@@ -1,0 +1,15 @@
+# {{ ansible_managed }}
+# Traefik's access log: it never rotates the file itself; USR1 makes it reopen it.
+{{ service_properties.stack_dir }}/log/access.log {
+    daily
+    rotate {{ traefik_log_rotate_keep }}
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 root {{ traefik_log_group }}
+    sharedscripts
+    postrotate
+        docker kill --signal=USR1 traefik >/dev/null 2>&1 || true
+    endscript
+}

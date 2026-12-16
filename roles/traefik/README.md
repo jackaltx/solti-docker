@@ -26,6 +26,8 @@ export LINODE_TOKEN=<Linode API token with Domains read/write>
 | `traefik_linode_token` | env `LINODE_TOKEN` | DNS challenge token |
 | `traefik_dashboard_auth` | **none: required** | dashboard basic-auth user, `user:<bcrypt hash>` from `htpasswd -nbB user password` (single `$`; the template escapes it for compose) |
 | `traefik_networks` | `backend_storage`, `backend_media`, `traefik_public` | Docker networks created for the services |
+| `traefik_access_log_headers` | `{User-Agent: redact}` | headers written to the access log (`keep`/`redact`/`drop`); all others are dropped. `Cookie`, `Set-Cookie`, `Authorization` may only be `drop` |
+| `traefik_log_rotate` | `false` | logrotate on the host for the access log (daily, `traefik_log_rotate_keep` = 14, compressed; `USR1` makes Traefik reopen it); the log directory becomes 0750, group `traefik_log_group` (`adm`) |
 | `traefik_extra_entrypoints` | `[]` | extra plain-HTTP entrypoints, `{name, port, bind_ip}`; each is published on `bind_ip` (default `traefik_bind_ip`) and `port`. A service role adds the router and its allow-list (see grafana's `grafana_extra_entrypoints`) |
 
 `domain` and `traefik_dashboard_auth` have no defaults in the role; set them in your inventory
@@ -38,6 +40,10 @@ export LINODE_TOKEN=<Linode API token with Domains read/write>
   template's environment and `certificatesresolvers` settings.
 - Linode API tokens expire; when the token stops working, renewals fail silently until a
   certificate expires. Put the token's expiry date where you will see it.
+- **Access log:** JSON at `Stacks/traefik/log/access.log`. Headers are dropped unless listed
+  in `traefik_access_log_headers`; until 2026-12 the role kept them all, cookies included, so an
+  older log may hold session cookies. `verify` sends a request with a `Cookie` header and fails
+  if the log records it. Rotate on demand: `./svc-manage.sh … traefik rotate_log`.
 - **Extra entrypoints** serve one path only some clients should use, for example a WireGuard
   tunnel from a reverse proxy elsewhere. Publish them on an address that exists at boot (the LAN
   address, not the tunnel's): a Docker port on an address that isn't there yet stops the whole

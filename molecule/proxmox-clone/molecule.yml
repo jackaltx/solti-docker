@@ -109,6 +109,7 @@ provisioner:
         traefik_linode_token: "molecule-dummy-token"
         # bcrypt hash with every dollar sign doubled: molecule substitutes environment variables, even in comments
         traefik_dashboard_auth: 'molecule:$$2y$$05$$XvC50/iTu6qDFbnAmbh6V.xmpYC5DjmP462dLevmvLnPc0dZwCpiK'
+        traefik_log_rotate: true
         traefik_extra_entrypoints:
           - {name: tunnel, port: 8091}
           - {name: closed, port: 8092}
