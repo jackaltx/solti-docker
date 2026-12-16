@@ -24,6 +24,22 @@ ownership first: `ssh <host> ls -lan ~/Docker/Stacks/grafana/`
 | `grafana_version` | `latest` | Image tag |
 | `grafana_admin_user` | env `GRAFANA_ADMIN_USER` | Admin username |
 | `grafana_admin_password` | env `GRAFANA_ADMIN_PASSWORD` | Admin password (required) |
+| `grafana_extra_entrypoints` | `[]` | Extra routers, `{name, allow}`: one per Traefik entrypoint from `traefik_extra_entrypoints`, all paths, plain HTTP, limited to the `allow` CIDRs (required, never empty; other sources get 403) |
+
+## Extra entrypoints
+
+For reaching Grafana over one more path, such as a WireGuard tunnel from a reverse proxy on
+another host, without opening the main router:
+
+```yaml
+traefik_extra_entrypoints: [{name: tunnel, port: 8081}]          # traefik_svc
+grafana_extra_entrypoints: [{name: tunnel, allow: [10.10.0.1/32]}]  # grafana_svc
+```
+
+- Deploy traefik first (it publishes the port), then grafana (it adds the router).
+- Traefik's allow-list sees the real client address: Docker's NAT keeps it for traffic from
+  other hosts. A client on the Docker host itself appears as the Docker gateway instead.
+- Grafana's `root_url` is unchanged, so its links still name `grafana_host.domain`.
 
 ## InfluxDB3 Datasource Auth
 

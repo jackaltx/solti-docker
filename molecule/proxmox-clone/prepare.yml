@@ -59,10 +59,11 @@
   gather_facts: false
   become: true
   tasks:
-    - name: Shared networks
+    - name: Shared networks (traefik's stack creates them when traefik is tested)
       community.docker.docker_network:
         name: "{{ item }}"
         state: present
+      when: "'traefik' not in testing_services"
       loop:
         - backend_storage
         - backend_media

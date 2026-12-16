@@ -101,6 +101,23 @@ provisioner:
         gitea_admin_password: "molecule-gitea-Passw0rd"
         grafana_admin_password: "molecule-grafana-Passw0rd"
 
+        # traefik (only when tested, first: -s traefik,grafana). No DNS, no certificates: the
+        # Linode token is a dummy and ACME fails, harmlessly. Two plain-HTTP extra entrypoints on
+        # the clone's address test grafana's allow-list from the controller: "tunnel" allows the
+        # controller (200), "closed" only a TEST-NET address (403).
+        traefik_bind_ip: "{{ clone_ip }}"
+        traefik_linode_token: "molecule-dummy-token"
+        # bcrypt hash with every dollar sign doubled: molecule substitutes environment variables, even in comments
+        traefik_dashboard_auth: 'molecule:$$2y$$05$$XvC50/iTu6qDFbnAmbh6V.xmpYC5DjmP462dLevmvLnPc0dZwCpiK'
+        traefik_extra_entrypoints:
+          - {name: tunnel, port: 8091}
+          - {name: closed, port: 8092}
+        grafana_extra_entrypoints:
+          - {name: tunnel, allow: ["{{ molecule_controller_ip }}/32"]}
+          - {name: closed, allow: ["192.0.2.1/32"]}
+        # The controller's address on the route to the clone (what the clone sees as the source)
+        molecule_controller_ip: "{{ lookup('pipe', 'ip -4 route get ' ~ clone_ip) | regex_search('src ([0-9.]+)', '\\1') | first }}"
+
     host_vars:
       uut-clone:
         ansible_host: "{{ clone_ip }}"

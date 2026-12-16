@@ -11,6 +11,20 @@
     - traefik_state == 'present'
     - traefik_linode_token == '' or traefik_dashboard_auth == ''
 
+- name: Validate extra entrypoints
+  ansible.builtin.assert:
+    that:
+      - item.name is defined and item.name is match('^[a-z][a-z0-9_-]*$')
+      - item.name not in ['web', 'websecure', 'ping']
+      - item.port is defined and (item.port | int) > 0
+      - (item.port | int) not in [80, 443, 8082]
+    fail_msg: >-
+      traefik_extra_entrypoints entry {{ item }}: needs a lowercase name other than
+      web/websecure/ping and a port other than 80/443/8082 (used inside the container)
+    quiet: true
+  loop: "{{ traefik_extra_entrypoints }}"
+  when: traefik_state == 'present'
+
 - name: Prepare Traefik
   when: traefik_state == 'prepare'
   block:

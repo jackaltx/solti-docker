@@ -23,6 +23,9 @@ services:
     ports:
       - "{{ traefik_bind_ip }}:{{ traefik_http_port }}:80"
       - "{{ traefik_bind_ip }}:{{ traefik_https_port }}:443"
+{% for ep in traefik_extra_entrypoints %}
+      - "{{ ep.bind_ip | default(traefik_bind_ip) }}:{{ ep.port }}:{{ ep.port }}"
+{% endfor %}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - {{ service_properties.stack_dir }}/traefik.yml:/etc/traefik/traefik.yml:ro

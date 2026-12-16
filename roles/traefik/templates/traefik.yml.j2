@@ -15,6 +15,10 @@ entryPoints:
     address: ":443"
   ping:
     address: ":8082"
+{% for ep in traefik_extra_entrypoints %}
+  {{ ep.name }}:
+    address: ":{{ ep.port }}"
+{% endfor %}
 
 ping:
   entryPoint: "ping"

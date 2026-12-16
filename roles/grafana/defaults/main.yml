@@ -11,6 +11,12 @@ grafana_admin_password: "{{ lookup('env', 'GRAFANA_ADMIN_PASSWORD') }}"
 grafana_host: "grafana"
 grafana_port: 3000
 
+# Extra routers on Traefik entrypoints from traefik_extra_entrypoints: one per entry, all paths,
+# plain HTTP, and an IP allow-list (required, never empty). Other sources get 403.
+#   grafana_extra_entrypoints:
+#     - {name: tunnel, allow: [10.10.0.1/32]}
+grafana_extra_entrypoints: []
+
 service_properties:
   name: "grafana"
   freeze: "{{ grafana_freeze }}"

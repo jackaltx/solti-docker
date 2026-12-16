@@ -4,13 +4,20 @@
 #   role          role directory under roles/
 #   after_deploy  task files run (tasks_from) after deploy, in order, e.g. Vault init/unseal
 #   http          URL checked from the host itself after verify (docker_ingress: ports binds 127.0.0.1)
+#   http_checks   URLs checked from the controller: [{url, status, requires}]; an entry with
+#                 `requires: <svc>` runs only when that service is tested too
 #
 # A fresh clone has no Traefik and no public DNS. `docker_ingress: ports` roles get an http
 # check on 127.0.0.1; the others attach to backend_storage / backend_media (created in
 # prepare) and are checked by their tasks/verify.yml from inside the container.
-# Not here: traefik (DNS + certs), vpn-torrent / arr-stack / jellyfin (credentials, media),
+# traefik: no DNS and no certificates in the test (its ACME attempts fail, harmlessly); it's
+# here for the plain-HTTP extra entrypoints. Test it first: `-s traefik,grafana`. With traefik
+# in the list, prepare doesn't create the shared networks (traefik's stack does).
+# Not here: vpn-torrent / arr-stack / jellyfin (credentials, media),
 # minio (rustfs is the S3 store tested), arcane / dockhand (not needed).
 test_services:
+  traefik:
+    role: traefik
   cyberchef:
     role: cyberchef
     http: "http://127.0.0.1:8000/"
@@ -31,6 +38,9 @@ test_services:
     role: gitea
   grafana:
     role: grafana
+    http_checks:   # extra entrypoints (molecule.yml): "tunnel" allows the controller, "closed" doesn't
+      - {url: "http://{{ clone_ip }}:8091/api/health", status: 200, requires: traefik}
+      - {url: "http://{{ clone_ip }}:8092/api/health", status: 403, requires: traefik}
   dozzle:
     role: dozzle
   ladder:

@@ -14,6 +14,14 @@ traefik_log_level: "WARN"
 
 traefik_dashboard_allowlist: "192.168.0.0/16"
 
+# Extra plain-HTTP entrypoints, each published on <bind_ip>:<port> (bind_ip defaults to
+# traefik_bind_ip). For a path that only some clients should use, such as a WireGuard tunnel:
+# the service role adds a router on the entrypoint with its own allow-list (e.g. grafana's
+# grafana_extra_entrypoints). Names web, websecure and ping are taken.
+#   traefik_extra_entrypoints:
+#     - {name: tunnel, port: 8081}
+traefik_extra_entrypoints: []
+
 # Linode DNS API token for Let's Encrypt DNS challenge
 traefik_linode_token: "{{ lookup('env', 'LINODE_TOKEN') }}"
 

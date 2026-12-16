@@ -19,6 +19,25 @@
       until: http_check.status == 200
       when: test_services[svc].http is defined
 
+    # From the controller, e.g. an allow-list seen from outside the host
+    - name: "{{ svc }} | HTTP checks from the controller"
+      ansible.builtin.uri:
+        url: "{{ item.url }}"
+        status_code: "{{ item.status }}"
+      register: ctl_check
+      retries: 6
+      delay: 5
+      until: ctl_check.status == (item.status | int)
+      delegate_to: localhost
+      become: false
+      loop: >-
+        {{ test_services[svc].http_checks | default([])
+           | rejectattr('requires', 'defined') | list
+           + test_services[svc].http_checks | default([])
+           | selectattr('requires', 'defined') | selectattr('requires', 'in', testing_services) | list }}
+      loop_control:
+        label: "{{ item.url }} -> {{ item.status }}"
+
     # Test hook: prove the failure path (VERIFY_FAIL_SERVICE=<svc>) without breaking a service
     - name: "{{ svc }} | injected failure"
       ansible.builtin.fail:

@@ -26,6 +26,7 @@ export LINODE_TOKEN=<Linode API token with Domains read/write>
 | `traefik_linode_token` | env `LINODE_TOKEN` | DNS challenge token |
 | `traefik_dashboard_auth` | **none: required** | dashboard basic-auth user, `user:<bcrypt hash>` from `htpasswd -nbB user password` (single `$`; the template escapes it for compose) |
 | `traefik_networks` | `backend_storage`, `backend_media`, `traefik_public` | Docker networks created for the services |
+| `traefik_extra_entrypoints` | `[]` | extra plain-HTTP entrypoints, `{name, port, bind_ip}`; each is published on `bind_ip` (default `traefik_bind_ip`) and `port`. A service role adds the router and its allow-list (see grafana's `grafana_extra_entrypoints`) |
 
 `domain` and `traefik_dashboard_auth` have no defaults in the role; set them in your inventory
 (example: `inventory/group_vars/traefik_svc.yml.example` in the repo).
@@ -37,5 +38,10 @@ export LINODE_TOKEN=<Linode API token with Domains read/write>
   template's environment and `certificatesresolvers` settings.
 - Linode API tokens expire; when the token stops working, renewals fail silently until a
   certificate expires. Put the token's expiry date where you will see it.
+- **Extra entrypoints** serve one path only some clients should use, for example a WireGuard
+  tunnel from a reverse proxy elsewhere. Publish them on an address that exists at boot (the LAN
+  address, not the tunnel's): a Docker port on an address that isn't there yet stops the whole
+  Traefik container from starting, and every service behind it. Limit who reaches the port with
+  the router's allow-list and, on the host, a firewall.
 - Hosts without Traefik use `docker_ingress: ports` (see [`_base`](../_base/README.md)); the
   services that only support Traefik then need the networks created by hand.
