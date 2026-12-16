@@ -25,6 +25,25 @@
   changed_when: false
   failed_when: "'database' not in grafana_health.stdout"
 
+- name: Find world-readable files under the stack dir (plugins/ excepted)
+  become: "{{ not (docker_host_macos | default(false)) }}"
+  ansible.builtin.command:
+    cmd: >-
+      find {{ service_properties.stack_dir }} -path {{ service_properties.stack_dir }}/plugins -prune
+      -o -type f -perm /o=rwx -print
+  register: grafana_world_files
+  changed_when: false
+  when: not (docker_host_macos | default(false))
+
+- name: Assert grafana's files are not world-readable
+  ansible.builtin.assert:
+    that: grafana_world_files.stdout_lines | length == 0
+    fail_msg: >-
+      {{ grafana_world_files.stdout_lines | length }} world-readable file(s) under
+      {{ service_properties.stack_dir }}, e.g. {{ grafana_world_files.stdout_lines[:3] }};
+      redeploy (prerequisites removes world access)
+  when: not (docker_host_macos | default(false))
+
 - name: Report grafana status
   ansible.builtin.debug:
     msg: "grafana is healthy — {{ grafana_health.stdout | trim }}"

@@ -38,6 +38,7 @@ test_services:
     role: gitea
   grafana:
     role: grafana
+    after_deploy: [backup]   # as the deploy user, with grafana's files private (G12)
     http_checks:   # extra entrypoints (molecule.yml): "tunnel" allows the controller, "closed" doesn't
       - {url: "http://{{ clone_ip }}:8091/api/health", status: 200, requires: traefik}
       - {url: "http://{{ clone_ip }}:8092/api/health", status: 403, requires: traefik}

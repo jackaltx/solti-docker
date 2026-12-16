@@ -9,8 +9,12 @@ chown bind-mount directories at startup. The host directories under
 `Stacks/grafana/` must be pre-owned by 472 or the container will crash-loop
 immediately with a permission error.
 
-This role's `prepare.yml` handles it by running `chown -R 472:472` on the
-stack directory after `_base/prepare` creates it.
+This role's `prerequisites.yml` handles it by running `chown -R 472:472` on the
+stack directory after `_base/prepare` creates it. It also removes world access from every file
+under the stack directory except `plugins/` (`grafana.db` holds users, sessions and datasource
+secrets; plugins are public code grafana reinstalls world-readable at every start); `verify`
+fails if any other file is world-readable. Directories keep their modes, since `_base/prepare` runs as
+the deploy user and must traverse them. `backup` reads the files with sudo for the same reason.
 
 If you ever see grafana restarting with `ExitCode: 1` right after deploy, check
 ownership first: `ssh <host> ls -lan ~/Docker/Stacks/grafana/`

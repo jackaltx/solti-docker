@@ -34,8 +34,9 @@
     cmd: docker stop grafana
   changed_when: true
 
+# As root: grafana's files aren't world-readable (and its uid isn't the deploy user)
 - name: Archive grafana stack directory
-  become: "{{ docker_become }}"
+  become: "{{ not (docker_host_macos | default(false)) }}"
   ansible.builtin.command:
     cmd: >-
       tar czf {{ _backup_dir }}/{{ _backup_file }}
@@ -51,7 +52,7 @@
   changed_when: true
 
 - name: Set archive file permissions
-  become: "{{ docker_become }}"
+  become: "{{ not (docker_host_macos | default(false)) }}"
   ansible.builtin.file:
     path: "{{ _backup_dir }}/{{ _backup_file }}"
     owner: "{{ install_root_owner }}"

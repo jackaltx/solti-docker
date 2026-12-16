@@ -7,6 +7,20 @@
     path: "{{ service_properties.stack_dir }}"
     owner: "472"
     group: "472"
-    mode: "0755"
     recurse: true
+  when: not (docker_host_macos | default(false))
+
+# No mode on the recursive task above: it used to set every file to 0755, which made
+# grafana.db (users, sessions, datasource secrets) readable by every local user. Files lose
+# world access here. plugins/ is left alone: grafana installs its bundled plugins (public JS
+# from its catalog, no secrets) world-readable at every start.
+# Directories keep their modes: _base's prepare runs as the deploy user and must traverse them.
+- name: Grafana's files are not world-readable
+  become: "{{ not (docker_host_macos | default(false)) }}"
+  ansible.builtin.command:
+    cmd: >-
+      find {{ service_properties.stack_dir }} -path {{ service_properties.stack_dir }}/plugins -prune
+      -o -type f -perm /o=rwx -printf x -exec chmod o-rwx {} +
+  register: _grafana_world_files
+  changed_when: _grafana_world_files.stdout | length > 0
   when: not (docker_host_macos | default(false))
