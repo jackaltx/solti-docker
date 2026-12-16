@@ -23,3 +23,6 @@ solti-venv/
 
 # Molecule run logs and throwaway test Vault keys
 verify_output/
+
+# Claude Code: run from the workspace root; nothing here belongs in this (public) repo
+.claude/
