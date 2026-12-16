@@ -44,6 +44,7 @@ build_ignore:
   - "__pycache__"
   - ".github"
   - ".claude"
+  - "CLAUDE.md"
   - ".ansible"
   - "molecule"
   - "docs"
