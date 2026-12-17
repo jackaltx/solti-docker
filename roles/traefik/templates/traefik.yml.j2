@@ -46,11 +46,13 @@ log:
 accessLog:
   filePath: "/var/log/traefik/access.log"
   format: json
+{% if traefik_access_log_status_codes | length > 0 %}
   filters:
     statusCodes:
-      - "200"
-      - "400-404"
-      - "500-503"
+{% for code in traefik_access_log_status_codes %}
+      - "{{ code }}"
+{% endfor %}
+{% endif %}
   fields:
     names:
       ClientUsername: drop

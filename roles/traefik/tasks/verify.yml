@@ -81,6 +81,25 @@
           {{ 'probe ' ~ _traefik_probe ~ ' not in the access log (is Traefik writing to it?)'
              if _line | length == 0 else 'the access log recorded the Cookie header' }}
 
+    # The status filter in the deployed config matches traefik_access_log_status_codes; empty
+    # means no filter, so every response is logged. (A live probe can't show it: Traefik v3
+    # doesn't log its internal routers, such as the http->https redirect, unless addInternals.)
+    - name: Read the deployed traefik.yml
+      become: true
+      ansible.builtin.slurp:
+        src: "{{ service_properties.stack_dir }}/traefik.yml"
+      register: _traefik_cfg
+
+    - name: Assert the access log status filter
+      vars:
+        _filters: "{{ (_traefik_cfg.content | b64decode | from_yaml).accessLog.filters | default({}) }}"
+      ansible.builtin.assert:
+        that:
+          - (_filters.statusCodes | default([])) == (traefik_access_log_status_codes | map('string') | list)
+        fail_msg: >-
+          access log status filter is {{ _filters.statusCodes | default('none') }},
+          expected {{ traefik_access_log_status_codes if traefik_access_log_status_codes else 'none (log every response)' }}
+
     - name: logrotate config and log directory mode
       become: true
       ansible.builtin.stat:

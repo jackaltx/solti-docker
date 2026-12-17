@@ -27,6 +27,11 @@ traefik_extra_entrypoints: []
 traefik_access_log_headers:
   User-Agent: redact
 
+# Access log status filter (Traefik ranges such as "200", "400-499"). Empty: every response is
+# logged, which a watched door needs (redirects, 304s, 429s and 504s included). Until 2026-12 the
+# role hardcoded 200, 400-404 and 500-503, which hid all of those.
+traefik_access_log_status_codes: []
+
 # Rotate the access log with the host's logrotate (Traefik never rotates it; it reopens the file
 # on USR1). Also makes the log directory 0750, readable by traefik_log_group (e.g. for Alloy).
 traefik_log_rotate: false

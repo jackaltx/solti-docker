@@ -26,6 +26,7 @@ export LINODE_TOKEN=<Linode API token with Domains read/write>
 | `traefik_linode_token` | env `LINODE_TOKEN` | DNS challenge token |
 | `traefik_dashboard_auth` | **none: required** | dashboard basic-auth user, `user:<bcrypt hash>` from `htpasswd -nbB user password` (single `$`; the template escapes it for compose) |
 | `traefik_networks` | `backend_storage`, `backend_media`, `traefik_public` | Docker networks created for the services |
+| `traefik_access_log_status_codes` | `[]` | access log status filter (e.g. `["200", "400-499"]`); empty logs every response. Until 2026-12 the role hardcoded `200`, `400-404`, `500-503`, which hid redirects, 304s, 429s and 504s |
 | `traefik_access_log_headers` | `{User-Agent: redact}` | headers written to the access log (`keep`/`redact`/`drop`); all others are dropped. `Cookie`, `Set-Cookie`, `Authorization` may only be `drop` |
 | `traefik_log_rotate` | `false` | logrotate on the host for the access log (daily, `traefik_log_rotate_keep` = 14, compressed; `USR1` makes Traefik reopen it); the log directory becomes 0750, group `traefik_log_group` (`adm`) |
 | `traefik_extra_entrypoints` | `[]` | extra plain-HTTP entrypoints, `{name, port, bind_ip}`; each is published on `bind_ip` (default `traefik_bind_ip`) and `port`. A service role adds the router and its allow-list (see grafana's `grafana_extra_entrypoints`) |
