@@ -18,7 +18,7 @@
     fail_msg: "grafana is not healthy (status={{ grafana_info.container.State.Status }} restarts={{ grafana_info.container.RestartCount }})"
 
 # The deployed routers match the settings: extra-entrypoint paths, and framing (env + CSP
-# middleware on every router) on exactly when grafana_allow_embedding is
+# middleware on every router) on exactly when grafana_allow_embedding is, external snapshots as set
 - name: Assert grafana's routers and framing match the settings
   vars:
     _embed: "{{ grafana_allow_embedding | bool }}"
@@ -32,6 +32,7 @@
   ansible.builtin.assert:
     that:
       - ('GF_SECURITY_ALLOW_EMBEDDING=true' in grafana_info.container.Config.Env) == _embed
+      - ('GF_SNAPSHOTS_EXTERNAL_ENABLED=' ~ (grafana_external_snapshots | bool | lower)) in grafana_info.container.Config.Env
       - >-
         _mw_keys | map('extract', _labels) | select('search', 'grafana-frame') | list | length
         == (_routers | length if _embed else 0)
@@ -43,7 +44,7 @@
         | map('join', ' || ') | list
     fail_msg: >-
       grafana's deployed labels or env don't match grafana_extra_entrypoints /
-      grafana_allow_embedding={{ _embed }}; redeploy grafana
+      grafana_allow_embedding={{ _embed }} / grafana_external_snapshots; redeploy grafana
     quiet: true
 
 - name: Check grafana health endpoint

@@ -24,6 +24,10 @@ grafana_extra_entrypoints: []
 # Content-Security-Policy: frame-ancestors 'self' (only a page on the same host may frame it).
 grafana_allow_embedding: false
 
+# External snapshots publish a dashboard's data to an outside service (snapshots.raintank.io by
+# default). Grafana turns them on; the role turns them off unless asked.
+grafana_external_snapshots: false
+
 service_properties:
   name: "grafana"
   freeze: "{{ grafana_freeze }}"

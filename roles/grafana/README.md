@@ -29,6 +29,7 @@ ownership first: `ssh <host> ls -lan ~/Docker/Stacks/grafana/`
 | `grafana_admin_user` | env `GRAFANA_ADMIN_USER` | Admin username |
 | `grafana_admin_password` | env `GRAFANA_ADMIN_PASSWORD` | Admin password (required) |
 | `grafana_extra_entrypoints` | `[]` | Extra routers, `{name, allow, paths}`: one per Traefik entrypoint from `traefik_extra_entrypoints`, plain HTTP, limited to the `allow` CIDRs (required, never empty; other sources get 403). Optional `paths`: the path prefixes the router accepts (others get Traefik's 404); none = all paths |
+| `grafana_external_snapshots` | `false` | External snapshots (`GF_SNAPSHOTS_EXTERNAL_ENABLED`): publish a dashboard's data to an outside service (snapshots.raintank.io). Grafana's own default is on |
 | `grafana_allow_embedding` | `false` | Let pages frame Grafana (`GF_SECURITY_ALLOW_EMBEDDING`). Every Grafana router then also sends `Content-Security-Policy: frame-ancestors 'self'`, so only a page on the same host may frame it |
 
 ## Extra entrypoints
