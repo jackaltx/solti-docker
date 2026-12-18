@@ -4,8 +4,10 @@
 #   role          role directory under roles/
 #   after_deploy  task files run (tasks_from) after deploy, in order, e.g. Vault init/unseal
 #   http          URL checked from the host itself after verify (docker_ingress: ports binds 127.0.0.1)
-#   http_checks   URLs checked from the controller: [{url, status, requires}]; an entry with
-#                 `requires: <svc>` runs only when that service is tested too
+#   http_checks   URLs checked from the controller: [{url, status, requires, header, no_header}];
+#                 an entry with `requires: <svc>` runs only when that service is tested too;
+#                 header: {name, contains} must be in the response, no_header: name must not be
+#                 (names as the uri module returns them: lowercase, - becomes _)
 #
 # A fresh clone has no Traefik and no public DNS. `docker_ingress: ports` roles get an http
 # check on 127.0.0.1; the others attach to backend_storage / backend_media (created in
@@ -40,8 +42,17 @@ test_services:
   grafana:
     role: grafana
     after_deploy: [backup]   # as the deploy user, with grafana's files private (G12)
-    http_checks:   # extra entrypoints (molecule.yml): "tunnel" allows the controller, "closed" doesn't
-      - {url: "http://{{ clone_ip }}:8091/api/health", status: 200, requires: traefik}
+    # extra entrypoints (molecule.yml): "tunnel" allows the controller on the share paths only,
+    # "closed" doesn't allow it. A made-up share token still gets Grafana's page (200).
+    http_checks:
+      - url: "http://{{ clone_ip }}:8091/public-dashboards/00000000000000000000000000000000"
+        status: 200
+        requires: traefik
+        header: {name: content_security_policy, contains: "frame-ancestors 'self'"}
+        no_header: x_frame_options
+      - {url: "http://{{ clone_ip }}:8091/api/health", status: 404, requires: traefik}
+      - {url: "http://{{ clone_ip }}:8091/login", status: 404, requires: traefik}
+      - {url: "http://{{ clone_ip }}:8091/api/ds/query", status: 404, requires: traefik}
       - {url: "http://{{ clone_ip }}:8092/api/health", status: 403, requires: traefik}
   dozzle:
     role: dozzle

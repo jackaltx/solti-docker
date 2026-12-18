@@ -28,7 +28,8 @@ ownership first: `ssh <host> ls -lan ~/Docker/Stacks/grafana/`
 | `grafana_version` | `latest` | Image tag |
 | `grafana_admin_user` | env `GRAFANA_ADMIN_USER` | Admin username |
 | `grafana_admin_password` | env `GRAFANA_ADMIN_PASSWORD` | Admin password (required) |
-| `grafana_extra_entrypoints` | `[]` | Extra routers, `{name, allow}`: one per Traefik entrypoint from `traefik_extra_entrypoints`, all paths, plain HTTP, limited to the `allow` CIDRs (required, never empty; other sources get 403) |
+| `grafana_extra_entrypoints` | `[]` | Extra routers, `{name, allow, paths}`: one per Traefik entrypoint from `traefik_extra_entrypoints`, plain HTTP, limited to the `allow` CIDRs (required, never empty; other sources get 403). Optional `paths`: the path prefixes the router accepts (others get Traefik's 404); none = all paths |
+| `grafana_allow_embedding` | `false` | Let pages frame Grafana (`GF_SECURITY_ALLOW_EMBEDDING`). Every Grafana router then also sends `Content-Security-Policy: frame-ancestors 'self'`, so only a page on the same host may frame it |
 
 ## Extra entrypoints
 
@@ -44,6 +45,17 @@ grafana_extra_entrypoints: [{name: tunnel, allow: [10.10.0.1/32]}]  # grafana_sv
 - Traefik's allow-list sees the real client address: Docker's NAT keeps it for traffic from
   other hosts. A client on the Docker host itself appears as the Docker gateway instead.
 - Grafana's `root_url` is unchanged, so its links still name `grafana_host.domain`.
+- `paths` narrows a door to what it's for. For externally shared dashboards only:
+  `paths: [/public-dashboards/, /api/public/dashboards/, /public/]` (the share page, its API, and
+  the static files). Login, the data source API and the full UI then never reach Grafana.
+
+## Framing
+
+Grafana refuses to be framed (`X-Frame-Options: deny`). `grafana_allow_embedding: true` lifts that
+for a landing page that frames shared dashboards. Grafana alone would then accept *any* framing
+site, logged-in UI included, so the role adds a Traefik headers middleware (`grafana-frame`,
+`frame-ancestors 'self'`) to every Grafana router: only a page served from the same host (scheme
+and port too) may frame it. A reverse proxy in front must pass that header through.
 
 ## InfluxDB3 Datasource Auth
 

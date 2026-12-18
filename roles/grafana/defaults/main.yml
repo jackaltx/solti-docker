@@ -11,11 +11,18 @@ grafana_admin_password: "{{ lookup('env', 'GRAFANA_ADMIN_PASSWORD') }}"
 grafana_host: "grafana"
 grafana_port: 3000
 
-# Extra routers on Traefik entrypoints from traefik_extra_entrypoints: one per entry, all paths,
-# plain HTTP, and an IP allow-list (required, never empty). Other sources get 403.
+# Extra routers on Traefik entrypoints from traefik_extra_entrypoints: one per entry, plain HTTP,
+# and an IP allow-list (required, never empty). Other sources get 403. Optional `paths`: path
+# prefixes the router accepts (others get Traefik's 404, Grafana never sees them); none = all paths.
 #   grafana_extra_entrypoints:
 #     - {name: tunnel, allow: [10.10.0.1/32]}
+#     - {name: tunnel, allow: [10.10.0.1/32], paths: [/public-dashboards/, /api/public/dashboards/, /public/]}
 grafana_extra_entrypoints: []
+
+# Let pages frame Grafana (GF_SECURITY_ALLOW_EMBEDDING: no more X-Frame-Options: deny). Grafana
+# alone would then allow any site, so every Grafana router also gets the Traefik header
+# Content-Security-Policy: frame-ancestors 'self' (only a page on the same host may frame it).
+grafana_allow_embedding: false
 
 service_properties:
   name: "grafana"

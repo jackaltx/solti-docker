@@ -17,6 +17,35 @@
       - grafana_info.container.RestartCount | int <= 3
     fail_msg: "grafana is not healthy (status={{ grafana_info.container.State.Status }} restarts={{ grafana_info.container.RestartCount }})"
 
+# The deployed routers match the settings: extra-entrypoint paths, and framing (env + CSP
+# middleware on every router) on exactly when grafana_allow_embedding is
+- name: Assert grafana's routers and framing match the settings
+  vars:
+    _embed: "{{ grafana_allow_embedding | bool }}"
+    _routers: "{{ ['grafana'] + grafana_extra_entrypoints | map(attribute='name') | map('regex_replace', '^', 'grafana-') | list }}"
+    _mw_keys: "{{ _routers | map('regex_replace', '^', 'traefik.http.routers.') | map('regex_replace', '$', '.middlewares') | list }}"
+    _rule_keys: "{{ _routers[1:] | map('regex_replace', '^', 'traefik.http.routers.') | map('regex_replace', '$', '.rule') | list }}"
+    # the deployed labels, with '' for the keys the checks read but the container may lack
+    _labels: >-
+      {{ dict((_mw_keys + _rule_keys) | zip((_mw_keys + _rule_keys) | map('regex_replace', '.*', '')))
+         | combine(grafana_info.container.Config.Labels) }}
+  ansible.builtin.assert:
+    that:
+      - ('GF_SECURITY_ALLOW_EMBEDDING=true' in grafana_info.container.Config.Env) == _embed
+      - >-
+        _mw_keys | map('extract', _labels) | select('search', 'grafana-frame') | list | length
+        == (_routers | length if _embed else 0)
+      - >-
+        _rule_keys | map('extract', _labels) | list
+        == grafana_extra_entrypoints
+        | map(attribute='paths', default=['/'])
+        | map('map', 'regex_replace', '^', 'PathPrefix(`') | map('map', 'regex_replace', '$', '`)')
+        | map('join', ' || ') | list
+    fail_msg: >-
+      grafana's deployed labels or env don't match grafana_extra_entrypoints /
+      grafana_allow_embedding={{ _embed }}; redeploy grafana
+    quiet: true
+
 - name: Check grafana health endpoint
   become: "{{ docker_become }}"
   ansible.builtin.command:

@@ -25,11 +25,15 @@ services:
       - "traefik.http.routers.grafana.entrypoints=websecure"
       - "traefik.http.routers.grafana.tls.certresolver=letsencrypt"
       - "traefik.http.routers.grafana.service=grafana"
+{% if grafana_allow_embedding | bool %}
+      - "traefik.http.routers.grafana.middlewares=grafana-frame"
+      - "traefik.http.middlewares.grafana-frame.headers.contentSecurityPolicy=frame-ancestors 'self'"
+{% endif %}
       - "traefik.http.services.grafana.loadbalancer.server.port={{ grafana_port }}"
 {% for ep in grafana_extra_entrypoints %}
-      - "traefik.http.routers.grafana-{{ ep.name }}.rule=PathPrefix(`/`)"
+      - "traefik.http.routers.grafana-{{ ep.name }}.rule={{ ep.paths | default(['/']) | map('regex_replace', '^', 'PathPrefix(`') | map('regex_replace', '$', '`)') | join(' || ') }}"
       - "traefik.http.routers.grafana-{{ ep.name }}.entrypoints={{ ep.name }}"
       - "traefik.http.routers.grafana-{{ ep.name }}.service=grafana"
-      - "traefik.http.routers.grafana-{{ ep.name }}.middlewares=grafana-{{ ep.name }}-allow"
+      - "traefik.http.routers.grafana-{{ ep.name }}.middlewares=grafana-{{ ep.name }}-allow{{ ',grafana-frame' if grafana_allow_embedding | bool else '' }}"
       - "traefik.http.middlewares.grafana-{{ ep.name }}-allow.ipallowlist.sourcerange={{ ep.allow | join(',') }}"
 {% endfor %}

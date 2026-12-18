@@ -38,6 +38,23 @@
       loop_control:
         label: "{{ item.url }} -> {{ item.status }}"
 
+    - name: "{{ svc }} | response headers from the controller"
+      ansible.builtin.assert:
+        that:
+          - item.item.header is not defined or
+            item.item.header.contains in (item[item.item.header.name] | default(''))
+          - item.item.no_header is not defined or item[item.item.no_header] is not defined
+        fail_msg: >-
+          {{ item.item.url }}: expected header {{ item.item.header | default('-') }}, absent
+          {{ item.item.no_header | default('-') }}; got {{ item | dict2items
+          | selectattr('key', 'in', [item.item.header.name | default(''), item.item.no_header | default('')])
+          | items2dict }}
+        quiet: true
+      loop: "{{ ctl_check.results | default([]) | selectattr('item', 'defined') | list }}"
+      loop_control:
+        label: "{{ item.item.url }}"
+      when: item.item.header is defined or item.item.no_header is defined
+
     # Test hook: prove the failure path (VERIFY_FAIL_SERVICE=<svc>) without breaking a service
     - name: "{{ svc }} | injected failure"
       ansible.builtin.fail:

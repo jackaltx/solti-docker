@@ -17,9 +17,12 @@
       - item.name is defined and item.name is match('^[a-z][a-z0-9_-]*$')
       - item.allow is defined and item.allow is not string and item.allow | length > 0
       - item.allow | select('match', '^[0-9a-fA-F:.]+/[0-9]+$') | list | length == item.allow | length
+      - item.paths is not defined or (item.paths is not string and item.paths | length > 0
+          and item.paths | select('match', '^/[A-Za-z0-9/._-]*$') | list | length == item.paths | length)
     fail_msg: >-
       grafana_extra_entrypoints entry {{ item }}: needs a lowercase name (a Traefik entrypoint
-      from traefik_extra_entrypoints) and a non-empty allow list of CIDRs, e.g. [10.10.0.1/32]
+      from traefik_extra_entrypoints), a non-empty allow list of CIDRs, e.g. [10.10.0.1/32], and
+      optionally a non-empty list of path prefixes starting with /, e.g. [/public/]
     quiet: true
   loop: "{{ grafana_extra_entrypoints }}"
   when: grafana_state == 'present'
